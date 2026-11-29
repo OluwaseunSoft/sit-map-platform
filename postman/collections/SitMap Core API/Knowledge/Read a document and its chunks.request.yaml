@@ -1,0 +1,25 @@
+$kind: http-request
+description: ""
+url: "{{baseUrl}}/knowledge/documents/{{documentId}}"
+method: GET
+headers:
+  Accept: application/json
+auth:
+  type: bearer
+  credentials:
+    token: "{{bearerToken}}"
+settings: {}
+examples: ./.resources/Read a document and its chunks.resources/examples
+order: 2000
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test('document read with 200', () => {
+        pm.response.to.have.status(200);
+      });
+      const body = pm.response.json();
+      pm.test('read returns the document in the caller scope with its chunks', () => {
+        pm.expect(body.id).to.eql(pm.environment.get('documentId'));
+        pm.expect(body.chunks).to.be.an('array').with.length.greaterThan(0);
+      });

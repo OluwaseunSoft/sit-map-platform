@@ -1,0 +1,70 @@
+$kind: http-request
+description: |
+  Creates a run and **pins** its source set at the revision current at this
+  moment. Pinning is what makes the run reproducible: outputs later cite the
+  exact source revisions they were derived from, not "latest".
+
+  The run defines eight ordered stages in the documented incident workflow.
+  Creating a run neither executes anything nor implies approval.
+url: "{{baseUrl}}/workflow-runs"
+method: POST
+headers:
+  Content-Type: application/json
+  Accept: application/json
+body:
+  type: json
+  content: |-
+      {
+        "title": "Controlled incident workflow — training slice",
+        "source_report_ids": [
+          "PLACEHOLDER"
+        ]
+      }
+auth:
+  type: bearer
+  credentials:
+    token: "{{bearerToken}}"
+settings: {}
+examples: ./.resources/Start a controlled workflow run over a pinned source set.resources/examples
+order: 1000
+scripts:
+  - type: beforeRequest
+    language: text/javascript
+    code: |-
+      // Pin the report created earlier in the run.
+      const body = JSON.parse(pm.request.body.raw);
+      body.source_report_ids = [pm.environment.get('reportId')];
+      pm.request.body.raw = JSON.stringify(body);
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test('run created with 201', () => {
+        pm.response.to.have.status(201);
+      });
+
+      pm.test('run creation is audited', () => {
+        pm.expect(pm.response.headers.has('X-Audit-Id')).to.be.true;
+      });
+
+      const body = pm.response.json();
+
+      pm.test('run pins its source at the current revision', () => {
+        pm.expect(body.pinned_sources).to.be.an('array').with.length(1);
+        pm.expect(body.pinned_sources[0].report_id).to.eql(pm.environment.get('reportId'));
+        pm.expect(body.pinned_sources[0].revision).to.be.a('number');
+      });
+
+      pm.test('run starts with eight ordered pending stages', () => {
+        pm.expect(body.stages).to.have.length(8);
+        const orders = body.stages.map(s => s.order);
+        pm.expect(orders).to.eql([1,2,3,4,5,6,7,8]);
+        pm.expect(body.stages.every(s => s.status === 'pending')).to.be.true;
+      });
+
+      pm.test('run is not stale on creation', () => {
+        pm.expect(body.stale).to.eql(false);
+      });
+
+      if (body.id) {
+        pm.environment.set('runId', body.id);
+      }

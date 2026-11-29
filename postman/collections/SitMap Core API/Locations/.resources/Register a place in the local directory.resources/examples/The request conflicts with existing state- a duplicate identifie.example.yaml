@@ -1,0 +1,43 @@
+$kind: http-example
+name: |
+  The request conflicts with existing state: a duplicate identifier or name, or a change that would leave the deployment in an invalid state.
+request:
+  url: "{{baseUrl}}/places"
+  method: POST
+  headers:
+    - key: Authorization
+      value: Bearer <token>
+      description: "Added as a part of security scheme: bearer"
+    - key: Accept
+      value: application/json
+  body:
+    type: json
+    content: |-
+      {
+        "name": "string",
+        "country": "string",
+        "latitude": 50.531113715842366,
+        "longitude": 75.06018748506904,
+        "precision_m": 6699.927640621783,
+        "aliases": [
+          "string",
+          "string"
+        ],
+        "region": "string"
+      }
+response:
+  statusCode: 409
+  statusText: Conflict
+  headers:
+    Content-Type: application/json
+  body:
+    type: json
+    content: |-
+      {
+        "type": "https://sitmap.local/problems/conflict",
+        "title": "Conflict",
+        "status": 409,
+        "code": "conflict",
+        "detail": "A principal with that identifier already exists."
+      }
+order: 4000

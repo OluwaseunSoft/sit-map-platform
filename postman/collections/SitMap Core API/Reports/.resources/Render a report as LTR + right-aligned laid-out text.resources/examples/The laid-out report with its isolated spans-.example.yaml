@@ -1,0 +1,58 @@
+$kind: http-example
+name: The laid-out report with its isolated spans.
+request:
+  url: "{{baseUrl}}/reports/:reportId/render"
+  method: POST
+  headers:
+    - key: Authorization
+      value: Bearer <token>
+      description: "Added as a part of security scheme: bearer"
+    - key: Accept
+      value: application/json
+  pathVariables:
+    - key: reportId
+      value: rep_01f1c4d90ab34e21b7c8d9e0
+      disabled: false
+      description: (Required) Stable identifier of a report (not a revision).
+  body:
+    type: json
+    content: |-
+      {
+        "format": "html",
+        "language": "ar",
+        "base_direction": "rtl",
+        "alignment": "left"
+      }
+response:
+  statusCode: 200
+  statusText: OK
+  headers:
+    Content-Type: application/json
+  body:
+    type: json
+    content: |-
+      {
+        "report_id": "rep_764379238325fef9885295e1",
+        "revision": 3605,
+        "format": "markdown",
+        "base_direction": "rtl",
+        "alignment": "left",
+        "is_translation": false,
+        "language": "en",
+        "body": "string",
+        "isolated_spans": [
+          {
+            "kind": "number",
+            "text": "string"
+          },
+          {
+            "kind": "url",
+            "text": "string"
+          }
+        ],
+        "limitations": [
+          "string",
+          "string"
+        ]
+      }
+order: 1000

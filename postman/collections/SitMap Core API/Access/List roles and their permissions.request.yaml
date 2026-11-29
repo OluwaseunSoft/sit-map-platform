@@ -1,0 +1,32 @@
+$kind: http-request
+description: |
+  Enforcement is by permission, not by role name: renaming a role changes
+  nothing about what is allowed.
+url: "{{baseUrl}}/access/roles"
+method: GET
+headers:
+  Accept: application/json
+auth:
+  type: bearer
+  credentials:
+    token: "{{adminToken}}"
+settings: {}
+examples: ./.resources/List roles and their permissions.resources/examples
+order: 5000
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test('listing roles is an explicit decision (200 or a typed 403)', () => {
+        pm.expect([200, 403]).to.include(pm.response.code);
+      });
+      if (pm.response.code === 200) {
+        const body = pm.response.json();
+        pm.test('roles are named sets of permissions', () => {
+          pm.expect(body).to.be.an('array').with.length.greaterThan(0);
+          body.forEach(r => {
+            pm.expect(r.name).to.be.a('string').and.not.empty;
+            pm.expect(r.permissions).to.be.an('array');
+          });
+        });
+      }

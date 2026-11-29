@@ -1,0 +1,94 @@
+$kind: http-example
+name: Object added.
+request:
+  url: "{{baseUrl}}/overlays/:layerId/objects"
+  method: POST
+  headers:
+    - key: Authorization
+      value: Bearer <token>
+      description: "Added as a part of security scheme: bearer"
+    - key: Accept
+      value: application/json
+  pathVariables:
+    - key: layerId
+      value: ovl_01f1c4d90ab34e21b7c8d9a3
+      disabled: false
+      description: (Required) Identifier of an overlay layer.
+  body:
+    type: json
+    content: |-
+      {
+        "kind": "symbol",
+        "positions": [
+          {
+            "latitude": -27.708044992759824,
+            "longitude": -62.020728858187795
+          },
+          {
+            "latitude": -63.35154851898551,
+            "longitude": -45.94944172538817
+          }
+        ],
+        "text": "string",
+        "sidc": "string",
+        "affiliation": "hostile",
+        "status": "anticipated",
+        "echelon": "string",
+        "function_id": "14197",
+        "label": "string"
+      }
+response:
+  statusCode: 201
+  statusText: Created
+  headers:
+    X-Audit-Id: string
+    Content-Type: application/json
+  body:
+    type: json
+    content: |-
+      {
+        "id": "ovl_629d21edd0c1c70d7864821f",
+        "name": "string",
+        "visible": true,
+        "owner": "string",
+        "objects": [
+          {
+            "id": "obj_0d9434c090f36bafdaf458a6",
+            "kind": "text",
+            "positions": [
+              {
+                "latitude": 43.83468633983284,
+                "longitude": 114.54601007513702
+              },
+              {
+                "latitude": -54.59159682970494,
+                "longitude": -61.08683422207832
+              }
+            ],
+            "text": "string",
+            "sidc": "string",
+            "label": "string",
+            "created_at": "2016-10-25T20:05:41.063Z"
+          },
+          {
+            "id": "obj_87ae6464af9d59be94502654",
+            "kind": "symbol",
+            "positions": [
+              {
+                "latitude": 25.42762485332787,
+                "longitude": -165.5649442691356
+              },
+              {
+                "latitude": -52.719476418569684,
+                "longitude": -130.6156111881137
+              }
+            ],
+            "text": "string",
+            "sidc": "string",
+            "label": "string",
+            "created_at": "2020-07-18T15:12:21.281Z"
+          }
+        ],
+        "created_at": "2023-09-12T05:30:38.051Z"
+      }
+order: 1000

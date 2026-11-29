@@ -1,0 +1,48 @@
+$kind: http-example
+name: The request failed validation.
+request:
+  url: "{{baseUrl}}/access/roles/:roleName"
+  method: PUT
+  headers:
+    - key: Authorization
+      value: Bearer <token>
+      description: "Added as a part of security scheme: bearer"
+    - key: Accept
+      value: application/json
+  pathVariables:
+    - key: roleName
+      value: analyst
+      disabled: false
+      description: (Required) Name of a role.
+  body:
+    type: json
+    content: |-
+      {
+        "description": "string",
+        "permissions": [
+          "string",
+          "string"
+        ]
+      }
+response:
+  statusCode: 422
+  statusText: Unprocessable Entity (WebDAV) (RFC 4918)
+  headers:
+    Content-Type: application/json
+  body:
+    type: json
+    content: |-
+      {
+        "type": "https://sitmap.local/problems/validation",
+        "title": "Validation failed",
+        "status": 422,
+        "code": "validation_error",
+        "detail": "One or more fields are invalid.",
+        "errors": [
+          {
+            "field": "source.reliability",
+            "message": "Must be one of A, B, C, D, E, F."
+          }
+        ]
+      }
+order: 4000

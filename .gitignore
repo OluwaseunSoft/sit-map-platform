@@ -1,0 +1,13 @@
+node_modules/
+*.log
+.env
+.env.*
+!/.env.example
+*.tsbuildinfo
+dist/
+coverage/
+# Postman CLI run reports
+*.collection-run-summary.yaml
+*.collection-run-executions.yaml
+# Office lock files
+~$*

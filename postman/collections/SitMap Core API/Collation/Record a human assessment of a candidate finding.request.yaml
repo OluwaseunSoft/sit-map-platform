@@ -1,0 +1,44 @@
+$kind: http-request
+description: |
+  A candidate finding is a rule-derived prompt to look, never a conclusion;
+  it is created `assessed: false`. This records the human judgement that
+  moves it past that state, together with an optional note.
+
+  An unknown finding, or a run not visible in the caller's scope, is a 404
+  rather than a silent no-op, so an assessment can never be lost.
+url: "{{baseUrl}}/collation-runs/{{collationRunId}}/findings/:findingId/assessment"
+method: PUT
+headers:
+  Content-Type: application/json
+  Accept: application/json
+body:
+  type: json
+  content: |-
+    {
+      "note": "string"
+    }
+auth:
+  type: bearer
+  credentials:
+    token: "{{bearerToken}}"
+settings: {}
+examples: ./.resources/Record a human assessment of a candidate finding.resources/examples
+order: 4000
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test('assessing a finding is an explicit decision (200 or a typed 404)', () => {
+        pm.expect([200, 404]).to.include(pm.response.code);
+      });
+      if (pm.response.code === 200) {
+        const body = pm.response.json();
+        const assessed = body.candidate_findings.filter(f => f.assessed);
+        pm.test('an assessed finding records who judged it and when', () => {
+          pm.expect(assessed.length).to.be.greaterThan(0);
+          assessed.forEach(f => {
+            pm.expect(f.assessed_by).to.be.a('string').and.not.empty;
+            pm.expect(f.assessed_at).to.be.a('string').and.not.empty;
+          });
+        });
+      }

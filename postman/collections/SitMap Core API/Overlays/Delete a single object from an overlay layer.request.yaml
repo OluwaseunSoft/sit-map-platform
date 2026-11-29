@@ -1,0 +1,29 @@
+$kind: http-request
+description: |
+  Deleting an object removes only that object. Hiding the layer is the
+  non-destructive alternative and is never a substitute for a delete.
+url: "{{baseUrl}}/overlays/{{overlayLayerId}}/objects/{{overlayObjectId}}"
+method: DELETE
+headers:
+  Accept: application/json
+auth:
+  type: bearer
+  credentials:
+    token: "{{bearerToken}}"
+settings: {}
+examples: ./.resources/Delete a single object from an overlay layer.resources/examples
+order: 6000
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test('object deleted with 200', () => {
+        pm.response.to.have.status(200);
+      });
+
+      const body = pm.response.json();
+
+      pm.test('deleting one object leaves the layer and removes only that object', () => {
+        pm.expect(body.id).to.eql(pm.environment.get('overlayLayerId'));
+        pm.expect(body.objects.some(o => o.id === pm.environment.get('overlayObjectId'))).to.be.false;
+      });

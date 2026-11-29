@@ -1,0 +1,51 @@
+$kind: http-example
+name: No valid session.
+request:
+  url: "{{baseUrl}}/access/principals/:principalId"
+  method: PUT
+  headers:
+    - key: Authorization
+      value: Bearer <token>
+      description: "Added as a part of security scheme: bearer"
+    - key: Accept
+      value: application/json
+  pathVariables:
+    - key: principalId
+      value: usr_operator_dev
+      disabled: false
+      description: (Required) Identifier of a principal.
+  body:
+    type: json
+    content: |-
+      {
+        "display_name": "string",
+        "roles": [
+          "string"
+        ],
+        "active": false,
+        "clearance": "INTERNAL",
+        "allowed_layers": [
+          "string",
+          "string"
+        ],
+        "permissions": [
+          "string",
+          "string"
+        ]
+      }
+response:
+  statusCode: 401
+  statusText: Unauthorized
+  headers:
+    Content-Type: application/json
+  body:
+    type: json
+    content: |-
+      {
+        "type": "https://sitmap.local/problems/unauthenticated",
+        "title": "Unauthenticated",
+        "status": 401,
+        "code": "unauthenticated",
+        "detail": "A valid session is required."
+      }
+order: 2000

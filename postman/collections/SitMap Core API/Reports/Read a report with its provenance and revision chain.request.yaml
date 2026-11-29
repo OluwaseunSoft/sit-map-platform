@@ -1,0 +1,31 @@
+$kind: http-request
+description: ""
+url: "{{baseUrl}}/reports/{{reportId}}"
+method: GET
+headers:
+  Accept: application/json
+auth:
+  type: bearer
+  credentials:
+    token: "{{bearerToken}}"
+settings: {}
+examples: ./.resources/Read a report with its provenance and revision chain.resources/examples
+order: 4000
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test('report read with 200', () => {
+        pm.response.to.have.status(200);
+      });
+
+      const body = pm.response.json();
+
+      pm.test('read returns the current revision and its chain', () => {
+        pm.expect(body.id).to.eql(pm.environment.get('reportId'));
+        pm.expect(body.revisions).to.be.an('array').with.length.greaterThan(0);
+      });
+
+      pm.test('read never exposes an out-of-scope classification', () => {
+        pm.expect(body.handling.classification).to.be.oneOf(['PUBLIC', 'INTERNAL']);
+      });

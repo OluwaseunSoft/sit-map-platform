@@ -1,0 +1,36 @@
+$kind: http-example
+name: The settings category.
+request:
+  url: "{{baseUrl}}/settings/:category"
+  method: GET
+  headers:
+    - key: Authorization
+      value: Bearer <token>
+      description: "Added as a part of security scheme: bearer"
+    - key: Accept
+      value: application/json
+  pathVariables:
+    - key: category
+      value: display
+      disabled: false
+      description: (Required) A settings category.
+  body:
+    type: text
+    content: ""
+response:
+  statusCode: 200
+  statusText: OK
+  headers:
+    Content-Type: application/json
+  body:
+    type: json
+    content: |-
+      {
+        "category": "ai_policy_visibility",
+        "values": {
+          "key_0": true,
+          "key_1": 3573.1052700430155,
+          "key_2": 125
+        }
+      }
+order: 1000

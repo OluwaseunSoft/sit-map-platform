@@ -1,0 +1,50 @@
+$kind: http-example
+name: A document with the same checksum already exists.
+request:
+  url: "{{baseUrl}}/knowledge/documents"
+  method: POST
+  headers:
+    - key: Authorization
+      value: Bearer <token>
+      description: "Added as a part of security scheme: bearer"
+    - key: Accept
+      value: application/json
+  body:
+    type: json
+    content: |-
+      {
+        "title": "string",
+        "classification": "INTERNAL",
+        "layer": "string",
+        "checksum": "string",
+        "media_type": "string",
+        "text": "string",
+        "image_base64": "string",
+        "chunk_size": 9068
+      }
+response:
+  statusCode: 409
+  statusText: Conflict
+  headers:
+    Content-Type: application/json
+  body:
+    type: json
+    content: |-
+      {
+        "type": "http://HrfTXwputwVEHYQVrSNKABSEzmoF.aqxS",
+        "title": "string",
+        "status": 5692,
+        "code": "stage_not_retryable",
+        "detail": "string",
+        "errors": [
+          {
+            "field": "string",
+            "message": "string"
+          },
+          {
+            "field": "string",
+            "message": "string"
+          }
+        ]
+      }
+order: 4000

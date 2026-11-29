@@ -1,0 +1,62 @@
+$kind: http-example
+name: The resolution result.
+request:
+  url: "{{baseUrl}}/places/resolve?q=string&country=string"
+  method: GET
+  headers:
+    - key: Authorization
+      value: Bearer <token>
+      description: "Added as a part of security scheme: bearer"
+    - key: Accept
+      value: application/json
+  queryParams:
+    q: string
+    country: string
+  body:
+    type: text
+    content: ""
+response:
+  statusCode: 200
+  statusText: OK
+  headers:
+    Content-Type: application/json
+  body:
+    type: json
+    content: |-
+      {
+        "query": "string",
+        "matches": [
+          {
+            "id": "plc_4bd07dd2e7ce010b92fc1d48",
+            "name": "string",
+            "aliases": [
+              "string",
+              "string"
+            ],
+            "country": "string",
+            "latitude": 12.736390172503889,
+            "longitude": 105.32250573858619,
+            "precision_m": 2617.5115536898375,
+            "region": "string"
+          },
+          {
+            "id": "plc_b79fdddc977f9df12504fc1c",
+            "name": "string",
+            "aliases": [
+              "string",
+              "string"
+            ],
+            "country": "string",
+            "latitude": -47.59830293711275,
+            "longitude": -125.69269079715014,
+            "precision_m": 7255.844010505825,
+            "region": "string"
+          }
+        ],
+        "ambiguous": true,
+        "notes": [
+          "string",
+          "string"
+        ]
+      }
+order: 1000

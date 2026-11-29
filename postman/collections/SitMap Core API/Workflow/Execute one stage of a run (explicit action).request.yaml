@@ -1,0 +1,50 @@
+$kind: http-request
+description: |
+  Executes a single stage. Stages are ordered: a stage may run only once all
+  earlier stages are complete (`409 stage_out_of_order` otherwise), so saved
+  outputs are inspected before the next step.
+
+  Only the `analysis` stage may optionally use AI; every other stage is
+  rules-assisted. A stage that failed with a *temporary* error may be retried;
+  a permanent failure may not (`409 stage_not_retryable`).
+
+  If a pinned source has changed since the run was created, the run is stale
+  and stage execution is refused (`409 stale_evidence`) — freshness is
+  re-checked on every execution, not assumed.
+url: "{{baseUrl}}/workflow-runs/{{runId}}/stages/{{stageId}}/run"
+method: POST
+headers:
+  Accept: application/json
+auth:
+  type: bearer
+  credentials:
+    token: "{{bearerToken}}"
+settings: {}
+examples: ./.resources/Execute one stage of a run (explicit action).resources/examples
+order: 4000
+scripts:
+  - type: beforeRequest
+    language: text/javascript
+    code: |-
+      // Execute the first stage of the run created above.
+      pm.variables.set('stageId', 'source_preservation');
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test('stage executed with 200', () => {
+        pm.response.to.have.status(200);
+      });
+
+      const body = pm.response.json();
+      const stage = body.stages.find(s => s.stage_id === 'source_preservation');
+
+      pm.test('stage is complete and saved an output with an attempt', () => {
+        pm.expect(stage.status).to.eql('complete');
+        pm.expect(stage.output.summary).to.be.a('string').and.not.empty;
+        pm.expect(stage.attempts).to.have.length(1);
+        pm.expect(stage.attempts[0].outcome).to.eql('success');
+      });
+
+      pm.test('a non-analysis stage never claims to have used AI', () => {
+        pm.expect(stage.output.used_ai).to.eql(false);
+      });

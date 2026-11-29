@@ -1,0 +1,51 @@
+$kind: http-request
+description: |
+  Records a translation of a report's original account in a given language.
+  Report language is independent of dashboard language. A translation is
+  explicitly marked (`is_translation: true`) and never overwrites the
+  original account: the source text, grades and classification are
+  unchanged, and the translation cites the revision it was made from.
+url: "{{baseUrl}}/reports/{{reportId}}/translations"
+method: POST
+headers:
+  Content-Type: application/json
+  Accept: application/json
+body:
+  type: json
+  content: |-
+      {
+        "language": "ar",
+        "text": "سرد ترجمة: عبّرت مركبتان مجهولتان قرب نقطة التفتيش الشرقية عند الساعة 07:10.",
+        "translator": "human:analyst-2"
+      }
+auth:
+  type: bearer
+  credentials:
+    token: "{{bearerToken}}"
+settings: {}
+examples: ./.resources/Add or replace a report translation in a language.resources/examples
+order: 6000
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test('translation saved with 200', () => {
+        pm.response.to.have.status(200);
+      });
+
+      pm.test('translation save is audited', () => {
+        pm.expect(pm.response.headers.has('X-Audit-Id')).to.be.true;
+      });
+
+      const body = pm.response.json();
+
+      pm.test('a translation is explicitly marked and cites its source revision', () => {
+        pm.expect(body.translations).to.be.an('array').with.length.greaterThan(0);
+        const t = body.translations.find(x => x.language === 'ar');
+        pm.expect(t.is_translation).to.eql(true);
+        pm.expect(t.source_revision).to.be.a('number');
+      });
+
+      pm.test('the original account is returned verbatim and unchanged by the translation', () => {
+        pm.expect(body.original_text).to.contain('Patrol observed two unidentified vehicles');
+      });

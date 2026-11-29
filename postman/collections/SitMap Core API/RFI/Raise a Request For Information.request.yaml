@@ -1,0 +1,45 @@
+$kind: http-request
+description: |
+  Creates an RFI in `open` status. A question must be specific enough to
+  answer from evidence; an RFI is a request, not a conclusion.
+url: "{{baseUrl}}/rfis"
+method: POST
+headers:
+  Content-Type: application/json
+  Accept: application/json
+body:
+  type: json
+  content: |-
+      {
+        "question": "What is the current disposition of unidentified vehicles near the eastern checkpoint?",
+        "priority": "priority"
+      }
+auth:
+  type: bearer
+  credentials:
+    token: "{{bearerToken}}"
+settings: {}
+examples: ./.resources/Raise a Request For Information.resources/examples
+order: 1000
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test('RFI raised with 201', () => {
+        pm.response.to.have.status(201);
+      });
+
+      pm.test('RFI creation is audited', () => {
+        pm.expect(pm.response.headers.has('X-Audit-Id')).to.be.true;
+      });
+
+      const body = pm.response.json();
+
+      pm.test('a new RFI is open and has no answer', () => {
+        pm.expect(body.status).to.eql('open');
+        pm.expect(body.answer).to.eql(undefined);
+      });
+
+      if (body.id) {
+        pm.environment.set('rfiId', body.id);
+      }

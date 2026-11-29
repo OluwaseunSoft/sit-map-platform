@@ -1,0 +1,78 @@
+$kind: http-example
+name: Worksheet saved (or replaced) as a draft.
+request:
+  url: "{{baseUrl}}/reports/:reportId/assessment"
+  method: PUT
+  headers:
+    - key: Authorization
+      value: Bearer <token>
+      description: "Added as a part of security scheme: bearer"
+    - key: Accept
+      value: application/json
+  pathVariables:
+    - key: reportId
+      value: rep_01f1c4d90ab34e21b7c8d9e0
+      disabled: false
+      description: (Required) Stable identifier of a report (not a revision).
+  body:
+    type: json
+    content: |-
+      {
+        "confidence": "low",
+        "rationale": "string",
+        "alternatives": "string",
+        "gaps": "string",
+        "independence_basis": "string",
+        "sources": [
+          {
+            "report_id": "rep_4478e3db99408347fea61901",
+            "revision": 7673,
+            "relationship": "dependent"
+          },
+          {
+            "report_id": "rep_43a3622741d3a741baf6a3fa",
+            "revision": 5545,
+            "relationship": "supporting"
+          }
+        ]
+      }
+response:
+  statusCode: 200
+  statusText: OK
+  headers:
+    X-Audit-Id: string
+    Content-Type: application/json
+  body:
+    type: json
+    content: |-
+      {
+        "report_id": "rep_5083fa56192da247faf560b6",
+        "version": 4689,
+        "confidence": "high",
+        "rationale": "string",
+        "stale": true,
+        "approved": true,
+        "created_at": "1947-03-24T06:52:27.658Z",
+        "alternatives": "string",
+        "gaps": "string",
+        "independence_basis": "string",
+        "sources": [
+          {
+            "report_id": "rep_1358862b81ad2ca493b69baa",
+            "revision": 3440,
+            "relationship": "supporting"
+          },
+          {
+            "report_id": "rep_b093f8eeaa20399d54835494",
+            "revision": 7420,
+            "relationship": "dependent"
+          }
+        ],
+        "stale_reasons": [
+          "string",
+          "string"
+        ],
+        "approved_at": "1976-07-13T08:19:36.902Z",
+        "approved_by": "string"
+      }
+order: 1000

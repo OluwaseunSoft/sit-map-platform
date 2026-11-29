@@ -1,0 +1,41 @@
+$kind: http-request
+description: |
+  Reports are immutable; a correction creates a new revision rather than
+  overwriting the original account. This endpoint returns the chain so
+  acknowledgers can always reach the version a derived object referenced.
+url: "{{baseUrl}}/reports/{{reportId}}/revisions"
+method: GET
+headers:
+  Accept: application/json
+auth:
+  type: bearer
+  credentials:
+    token: "{{bearerToken}}"
+settings: {}
+examples: ./.resources/List the immutable revision chain of a report.resources/examples
+order: 5000
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test('revisions read with 200', () => {
+        pm.response.to.have.status(200);
+      });
+
+      const revisions = pm.response.json();
+
+      pm.test('revision chain is a non-empty array', () => {
+        pm.expect(revisions).to.be.an('array').with.length.greaterThan(0);
+      });
+
+      pm.test('revision chain is ordered newest-first', () => {
+        const nums = revisions.map(r => r.revision);
+        pm.expect(nums).to.eql([...nums].sort((a, b) => b - a));
+      });
+
+      pm.test('every revision records an author and timestamp', () => {
+        revisions.forEach(r => {
+          pm.expect(r.created_by).to.be.a('string').and.not.empty;
+          pm.expect(r.created_at).to.be.a('string').and.not.empty;
+        });
+      });

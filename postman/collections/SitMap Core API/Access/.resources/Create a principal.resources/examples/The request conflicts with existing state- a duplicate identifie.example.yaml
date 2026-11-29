@@ -1,0 +1,48 @@
+$kind: http-example
+name: |
+  The request conflicts with existing state: a duplicate identifier or name, or a change that would leave the deployment in an invalid state.
+request:
+  url: "{{baseUrl}}/access/principals"
+  method: POST
+  headers:
+    - key: Authorization
+      value: Bearer <token>
+      description: "Added as a part of security scheme: bearer"
+    - key: Accept
+      value: application/json
+  body:
+    type: json
+    content: |-
+      {
+        "id": "usr_iqfh0z5",
+        "display_name": "string",
+        "roles": [
+          "string"
+        ],
+        "clearance": "RESTRICTED",
+        "allowed_layers": [
+          "string",
+          "string"
+        ],
+        "permissions": [
+          "string",
+          "string"
+        ],
+        "org_id": "string"
+      }
+response:
+  statusCode: 409
+  statusText: Conflict
+  headers:
+    Content-Type: application/json
+  body:
+    type: json
+    content: |-
+      {
+        "type": "https://sitmap.local/problems/conflict",
+        "title": "Conflict",
+        "status": 409,
+        "code": "conflict",
+        "detail": "A principal with that identifier already exists."
+      }
+order: 4000

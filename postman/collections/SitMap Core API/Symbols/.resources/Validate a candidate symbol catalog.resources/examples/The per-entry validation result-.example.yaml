@@ -1,0 +1,53 @@
+$kind: http-example
+name: The per-entry validation result.
+request:
+  url: "{{baseUrl}}/symbols/catalog/validate"
+  method: POST
+  headers:
+    - key: Authorization
+      value: Bearer <token>
+      description: "Added as a part of security scheme: bearer"
+    - key: Accept
+      value: application/json
+  body:
+    type: json
+    content: |-
+      {
+        "entries": [
+          {
+            "id": "string",
+            "sidc": "string",
+            "label": "string"
+          },
+          {
+            "id": "string",
+            "sidc": "string",
+            "label": "string"
+          }
+        ]
+      }
+response:
+  statusCode: 200
+  statusText: OK
+  headers:
+    Content-Type: application/json
+  body:
+    type: json
+    content: |-
+      {
+        "entries": [
+          {
+            "id": "string",
+            "valid": false,
+            "reason": "string"
+          },
+          {
+            "id": "string",
+            "valid": true,
+            "reason": "string"
+          }
+        ],
+        "valid_count": 4399,
+        "invalid_count": 5416
+      }
+order: 1000

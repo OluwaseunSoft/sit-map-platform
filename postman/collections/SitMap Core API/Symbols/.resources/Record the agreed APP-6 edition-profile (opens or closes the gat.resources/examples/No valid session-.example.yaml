@@ -1,0 +1,33 @@
+$kind: http-example
+name: No valid session.
+request:
+  url: "{{baseUrl}}/symbols/app6-edition"
+  method: PUT
+  headers:
+    - key: Authorization
+      value: Bearer <token>
+      description: "Added as a part of security scheme: bearer"
+    - key: Accept
+      value: application/json
+  body:
+    type: json
+    content: |-
+      {
+        "edition": "string"
+      }
+response:
+  statusCode: 401
+  statusText: Unauthorized
+  headers:
+    Content-Type: application/json
+  body:
+    type: json
+    content: |-
+      {
+        "type": "https://sitmap.local/problems/unauthenticated",
+        "title": "Unauthenticated",
+        "status": 401,
+        "code": "unauthenticated",
+        "detail": "A valid session is required."
+      }
+order: 2000

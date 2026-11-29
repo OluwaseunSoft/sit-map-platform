@@ -1,0 +1,9 @@
+$kind: collection
+description: |
+  Internal AI service boundary: Gateway → Policy → Router → Adapters.
+  Business logic references logical roles (FAST_MODEL, REASONING_MODEL,
+  VISION_MODEL); the router maps a role to an authorized configured
+  destination and **never widens permission by falling back**. Policy is
+  fail-closed: no matching policy means denial. The endpoint is internal and
+  is not exposed to external callers. AI output is always a *draft*.
+order: 13000

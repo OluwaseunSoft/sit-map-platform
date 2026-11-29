@@ -1,0 +1,13 @@
+$kind: http-request
+description: Returns the resolved access context for the bearer token, so the UI can reflect — but never define — permissions.
+url: "{{baseUrl}}/auth/session/me"
+method: GET
+headers:
+  Accept: application/json
+auth:
+  type: bearer
+  credentials:
+    token: "{{bearerToken}}"
+settings: {}
+examples: ./.resources/Read the current access context.resources/examples
+order: 2000

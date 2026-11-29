@@ -1,0 +1,52 @@
+$kind: http-example
+name: Retrieved chunks with citations.
+request:
+  url: "{{baseUrl}}/knowledge/retrieve"
+  method: POST
+  headers:
+    - key: Authorization
+      value: Bearer <token>
+      description: "Added as a part of security scheme: bearer"
+    - key: Accept
+      value: application/json
+  body:
+    type: json
+    content: |-
+      {
+        "query": "string",
+        "limit": 10
+      }
+response:
+  statusCode: 200
+  statusText: OK
+  headers:
+    Content-Type: application/json
+  body:
+    type: json
+    content: |-
+      {
+        "query": "string",
+        "simulated": true,
+        "strategy": "lexical",
+        "chunks": [
+          {
+            "text": "string",
+            "citation": {
+              "document_id": "doc_334b6f459cd03eeb2a0c62b7",
+              "chunk_index": 2561,
+              "checksum": "string"
+            },
+            "score": 3015.163519885391
+          },
+          {
+            "text": "string",
+            "citation": {
+              "document_id": "doc_486e0c02dc632503be3cc1a0",
+              "chunk_index": 2192,
+              "checksum": "string"
+            },
+            "score": 1114.6930512040854
+          }
+        ]
+      }
+order: 1000

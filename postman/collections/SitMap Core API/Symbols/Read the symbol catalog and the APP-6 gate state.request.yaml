@@ -1,0 +1,40 @@
+$kind: http-request
+description: |
+  Returns the available basic presets and the state of the APP-6 gate. A
+  preset is **not** an APP-6 symbol and carries no SIDC code, so a preset
+  can never be mistaken for a certified symbol.
+url: "{{baseUrl}}/symbols/catalog"
+method: GET
+headers:
+  Accept: application/json
+auth:
+  type: bearer
+  credentials:
+    token: "{{bearerToken}}"
+settings: {}
+examples: ./.resources/Read the symbol catalog and the APP-6 gate state.resources/examples
+order: 1000
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test('symbol catalog read with 200', () => {
+        pm.response.to.have.status(200);
+      });
+
+      const body = pm.response.json();
+
+      pm.test('the APP-6 gate state is explicit, not implied', () => {
+        pm.expect(body).to.have.property('app6_decided');
+        pm.expect(body).to.have.property('app6_available');
+        pm.expect(body.app6_available).to.eql(body.app6_decided);
+      });
+
+      pm.test('every preset is explicitly not APP-6 certified', () => {
+        pm.expect(body.presets).to.be.an('array').with.length.greaterThan(0);
+        body.presets.forEach(p => pm.expect(p.app6_certified).to.eql(false));
+      });
+
+      pm.test('the catalog states that presets are not certification', () => {
+        pm.expect(body.limitations.join(' ')).to.contain('not constitute APP-6 certification');
+      });

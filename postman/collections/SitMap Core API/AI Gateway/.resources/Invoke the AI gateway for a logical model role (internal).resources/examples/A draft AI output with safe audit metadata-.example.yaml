@@ -1,0 +1,49 @@
+$kind: http-example
+name: A draft AI output with safe audit metadata.
+request:
+  url: "{{baseUrl}}/ai/gateway/invoke"
+  method: POST
+  headers:
+    - key: Authorization
+      value: Bearer <token>
+      description: "Added as a part of security scheme: bearer"
+    - key: Accept
+      value: application/json
+  body:
+    type: json
+    content: |-
+      {
+        "role": "VISION_MODEL",
+        "classification": "CONFIDENTIAL",
+        "task": "string",
+        "destination_id": "string",
+        "prompt_digest": "string"
+      }
+response:
+  statusCode: 200
+  statusText: OK
+  headers:
+    X-Audit-Id: string
+    Content-Type: application/json
+  body:
+    type: json
+    content: |-
+      {
+        "id": "ai_74dbc522709ea3ad3ac5af7c",
+        "role": "FAST_MODEL",
+        "draft": true,
+        "simulated": false,
+        "adapter": "string",
+        "destination_id": "string",
+        "destination_kind": "cloud",
+        "provider": "string",
+        "model": "string",
+        "output": "string",
+        "latency_ms": 1279,
+        "created_at": "2005-08-05T23:46:43.609Z",
+        "usage": {
+          "input_tokens": 5277,
+          "output_tokens": 471
+        }
+      }
+order: 1000

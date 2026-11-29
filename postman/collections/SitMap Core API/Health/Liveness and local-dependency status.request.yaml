@@ -1,0 +1,44 @@
+$kind: http-request
+description: |
+  Reports application liveness and the availability of required local
+  dependencies (data store, identity service, map tiles, AI gateway).
+
+  The status is **derived** from the dependency states in the same
+  response, never hard-coded: a dependency that is not configured on this
+  host, or that is configured but unreachable, is reported `unavailable`
+  and makes the whole report `degraded` with an HTTP `503`. This keeps a
+  running API from being read as a fully-provisioned deployment — the
+  service fails closed rather than falling back to a cloud endpoint.
+url: "{{baseUrl}}/health"
+method: GET
+headers:
+  Accept: application/json
+settings: {}
+examples: ./.resources/Liveness and local-dependency status.resources/examples
+order: 1000
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test('health responds 200 or 503 (degraded)', () => {
+        pm.expect([200, 503]).to.include(pm.response.code);
+      });
+
+      const body = pm.response.json();
+
+      pm.test('health body has a status field', () => {
+        pm.expect(['ok', 'degraded']).to.include(body.status);
+      });
+
+      pm.test('all required local dependencies are reported', () => {
+        const names = (body.dependencies || []).map(d => d.name).sort();
+        pm.expect(names).to.eql(['ai_gateway', 'datastore', 'identity', 'map_tiles']);
+      });
+
+      pm.test('the health status is derived from the dependency states, not hard-coded', () => {
+        const anyUnavailable = (body.dependencies || []).some(d => d.status === 'unavailable');
+        pm.expect(body.status).to.eql(anyUnavailable ? 'degraded' : 'ok');
+        pm.expect(pm.response.code).to.eql(anyUnavailable ? 503 : 200);
+        // Every dependency is in one of the two defined states.
+        (body.dependencies || []).forEach(d => pm.expect(['ok', 'unavailable']).to.include(d.status));
+      });

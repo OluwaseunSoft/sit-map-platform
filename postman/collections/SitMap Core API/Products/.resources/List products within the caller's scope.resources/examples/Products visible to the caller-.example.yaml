@@ -1,0 +1,138 @@
+$kind: http-example
+name: Products visible to the caller.
+request:
+  url: "{{baseUrl}}/products?type=incident_report&status=draft"
+  method: GET
+  headers:
+    - key: Authorization
+      value: Bearer <token>
+      description: "Added as a part of security scheme: bearer"
+    - key: Accept
+      value: application/json
+  queryParams:
+    type: incident_report
+    status: draft
+  body:
+    type: text
+    content: ""
+response:
+  statusCode: 200
+  statusText: OK
+  headers:
+    Content-Type: application/json
+  body:
+    type: json
+    content: |-
+      [
+        {
+          "id": "prd_acb8b9ff41a8b8b82181851f",
+          "type": "rfi_answer",
+          "status": "draft",
+          "version": 5882,
+          "scope": {
+            "period_start": "1952-10-09T07:08:24.626Z",
+            "period_end": "1971-02-12T00:48:21.014Z",
+            "layer": "string",
+            "area": "string"
+          },
+          "sections": [
+            {
+              "heading": "string",
+              "content": "string"
+            },
+            {
+              "heading": "string",
+              "content": "string"
+            }
+          ],
+          "pinned_reports": [
+            {
+              "report_id": "rep_2b6628938f93314ae1139b7d",
+              "revision": 6226
+            },
+            {
+              "report_id": "rep_53e198447952596c5363626f",
+              "revision": 5957
+            }
+          ],
+          "stale": false,
+          "created_at": "1959-07-30T09:45:45.125Z",
+          "question": "string",
+          "confidence": {
+            "level": "low",
+            "rationale": "string"
+          },
+          "alternatives": {
+            "considered": [
+              "string",
+              "string"
+            ],
+            "would_distinguish": "string"
+          },
+          "review_note": "string",
+          "narrative": "string",
+          "stale_reasons": [
+            "string",
+            "string"
+          ],
+          "approved": false,
+          "approved_at": "1948-03-26T02:24:42.320Z",
+          "approved_by": "string"
+        },
+        {
+          "id": "prd_a350071103928533b6c4c945",
+          "type": "incident_report",
+          "status": "draft",
+          "version": 4044,
+          "scope": {
+            "period_start": "1977-03-18T20:59:43.816Z",
+            "period_end": "1974-06-11T23:42:12.308Z",
+            "layer": "string",
+            "area": "string"
+          },
+          "sections": [
+            {
+              "heading": "string",
+              "content": "string"
+            },
+            {
+              "heading": "string",
+              "content": "string"
+            }
+          ],
+          "pinned_reports": [
+            {
+              "report_id": "rep_10359523cddd347b570eea1d",
+              "revision": 4613
+            },
+            {
+              "report_id": "rep_11aed7de774169f54cd4d363",
+              "revision": 9510
+            }
+          ],
+          "stale": true,
+          "created_at": "1955-08-14T09:42:02.960Z",
+          "question": "string",
+          "confidence": {
+            "level": "low",
+            "rationale": "str"
+          },
+          "alternatives": {
+            "considered": [
+              "str",
+              "string"
+            ],
+            "would_distinguish": "string"
+          },
+          "review_note": "string",
+          "narrative": "string",
+          "stale_reasons": [
+            "string",
+            "string"
+          ],
+          "approved": false,
+          "approved_at": "1969-08-14T13:27:56.520Z",
+          "approved_by": "string"
+        }
+      ]
+order: 1000

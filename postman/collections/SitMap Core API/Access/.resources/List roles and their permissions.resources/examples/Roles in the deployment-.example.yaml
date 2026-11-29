@@ -1,0 +1,41 @@
+$kind: http-example
+name: Roles in the deployment.
+request:
+  url: "{{baseUrl}}/access/roles"
+  method: GET
+  headers:
+    - key: Authorization
+      value: Bearer <token>
+      description: "Added as a part of security scheme: bearer"
+    - key: Accept
+      value: application/json
+  body:
+    type: text
+    content: ""
+response:
+  statusCode: 200
+  statusText: OK
+  headers:
+    Content-Type: application/json
+  body:
+    type: json
+    content: |-
+      [
+        {
+          "name": "eh1",
+          "description": "string",
+          "permissions": [
+            "string",
+            "string"
+          ]
+        },
+        {
+          "name": "ymt",
+          "description": "string",
+          "permissions": [
+            "string",
+            "string"
+          ]
+        }
+      ]
+order: 1000

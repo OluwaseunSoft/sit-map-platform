@@ -1,0 +1,28 @@
+$kind: http-request
+description: ""
+url: "{{baseUrl}}/products/{{productId}}"
+method: GET
+headers:
+  Accept: application/json
+auth:
+  type: bearer
+  credentials:
+    token: "{{bearerToken}}"
+settings: {}
+examples: ./.resources/Read a product with its scope, sections and freshness.resources/examples
+order: 3000
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test('product read with 200', () => {
+        pm.response.to.have.status(200);
+      });
+
+      const body = pm.response.json();
+
+      pm.test('read returns the generated product with computed freshness', () => {
+        pm.expect(body.id).to.eql(pm.environment.get('productId'));
+        pm.expect(body).to.have.property('stale');
+        pm.expect(body.stale).to.be.a('boolean');
+      });

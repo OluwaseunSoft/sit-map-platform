@@ -1,0 +1,6 @@
+workflows:
+  syncSpecToCollection:
+    - spec: ../postman/specs/sitmap-core.yaml
+      collection: ../postman/collections/SitMap Core API
+      options:
+        folderStrategy: Tags

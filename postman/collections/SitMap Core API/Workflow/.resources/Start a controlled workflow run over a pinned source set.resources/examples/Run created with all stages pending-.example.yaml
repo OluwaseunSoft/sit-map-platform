@@ -1,0 +1,113 @@
+$kind: http-example
+name: Run created with all stages pending.
+request:
+  url: "{{baseUrl}}/workflow-runs"
+  method: POST
+  headers:
+    - key: Authorization
+      value: Bearer <token>
+      description: "Added as a part of security scheme: bearer"
+    - key: Accept
+      value: application/json
+  body:
+    type: json
+    content: |-
+      {
+        "title": "string",
+        "source_report_ids": [
+          "rep_17aff74fef8880bbc400da99"
+        ]
+      }
+response:
+  statusCode: 201
+  statusText: Created
+  headers:
+    Location: https://WmesPWtMEZIeWKohfhGRzENfkHlLZE.mqrnBf+ilthHnaz5g.aJCpOVTGD
+    X-Audit-Id: string
+    Content-Type: application/json
+  body:
+    type: json
+    content: |-
+      {
+        "id": "run_3c29116a73615588cc489517",
+        "title": "string",
+        "status": "failed",
+        "stages": [
+          {
+            "stage_id": "correlation",
+            "order": 5,
+            "status": "failed",
+            "attempts": [
+              {
+                "attempt": 3903,
+                "outcome": "permanent_failure",
+                "at": "1980-03-11T06:41:37.468Z",
+                "error": "string"
+              },
+              {
+                "attempt": 1586,
+                "outcome": "success",
+                "at": "1971-11-13T15:48:44.421Z",
+                "error": "string"
+              }
+            ],
+            "output": {
+              "summary": "string",
+              "produced_at": "1993-11-11T02:57:56.386Z",
+              "used_ai": true,
+              "data": {
+                "key_0": "string",
+                "key_1": 2862.8404159098864
+              }
+            },
+            "last_error": "string",
+            "retryable": false
+          },
+          {
+            "stage_id": "correlation",
+            "order": 6,
+            "status": "complete",
+            "attempts": [
+              {
+                "attempt": 2695,
+                "outcome": "temporary_failure",
+                "at": "2020-05-05T15:48:40.200Z",
+                "error": "string"
+              },
+              {
+                "attempt": 4937,
+                "outcome": "temporary_failure",
+                "at": "1981-12-08T23:46:23.184Z",
+                "error": "string"
+              }
+            ],
+            "output": {
+              "summary": "string",
+              "produced_at": "2006-07-11T11:59:53.588Z",
+              "used_ai": false,
+              "data": {
+                "key_0": "string"
+              }
+            },
+            "last_error": "string",
+            "retryable": true
+          }
+        ],
+        "pinned_sources": [
+          {
+            "report_id": "rep_63b47c33ef8cda9893a73c15",
+            "revision": 9174
+          },
+          {
+            "report_id": "rep_5d7a62576f5be201c7a4369d",
+            "revision": 1144
+          }
+        ],
+        "stale": false,
+        "created_at": "2026-03-13T06:56:05.019Z",
+        "stale_reasons": [
+          "string",
+          "string"
+        ]
+      }
+order: 1000

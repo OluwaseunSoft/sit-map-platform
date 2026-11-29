@@ -1,0 +1,35 @@
+$kind: http-example
+name: The message catalog for the locale.
+request:
+  url: "{{baseUrl}}/i18n/:locale"
+  method: GET
+  headers:
+    - key: Authorization
+      value: Bearer <token>
+      description: "Added as a part of security scheme: bearer"
+    - key: Accept
+      value: application/json
+  pathVariables:
+    - key: locale
+      value: ar
+      disabled: false
+      description: "(Required) "
+  body:
+    type: text
+    content: ""
+response:
+  statusCode: 200
+  statusText: OK
+  headers:
+    Content-Type: application/json
+  body:
+    type: json
+    content: |-
+      {
+        "locale": "ar",
+        "base_direction": "ltr",
+        "messages": {
+          "key_0": "string"
+        }
+      }
+order: 1000

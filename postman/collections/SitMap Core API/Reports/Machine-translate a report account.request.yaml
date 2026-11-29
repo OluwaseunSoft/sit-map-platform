@@ -1,0 +1,46 @@
+$kind: http-request
+description: |
+  Translates the report's original account using a configured
+  machine-translation service. The produced text is marked
+  `is_translation: true` and its `translator` is always machine-prefixed, so
+  a machine draft can never be read as reviewed human work. Pass
+  `store: true` to persist it as the report's translation for the language;
+  either way the original account is untouched.
+
+  With no translation service configured the call is refused with
+  `503 not_configured` — the platform does not invent a translation.
+url: "{{baseUrl}}/reports/{{reportId}}/translations/machine"
+method: POST
+headers:
+  Content-Type: application/json
+  Accept: application/json
+body:
+  type: json
+  content: |-
+      {
+        "language": "ar",
+        "store": false
+      }
+auth:
+  type: bearer
+  credentials:
+    token: "{{bearerToken}}"
+settings: {}
+examples: ./.resources/Machine-translate a report account.resources/examples
+order: 9000
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      // No machine-translation service is configured in this environment, so the
+      // platform must refuse rather than invent a translation.
+      pm.test('an unconfigured machine translation is refused with 503', () => {
+        pm.response.to.have.status(503);
+      });
+
+      const body = pm.response.json();
+
+      pm.test('the refusal is a typed not_configured problem, not a silent success', () => {
+        pm.expect(body.code).to.eql('not_configured');
+        pm.expect(body.detail).to.contain('SITMAP_TRANSLATION_BASE_URL');
+      });

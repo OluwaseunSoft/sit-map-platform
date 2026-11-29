@@ -1,0 +1,107 @@
+import type { AccessContext, Capability, ServerCapabilities } from '../domain.ts';
+import { ASSET_ENV, isConfigured, SERVICE_ENV } from '../adapters/external.ts';
+import { requirePermission } from './access.ts';
+
+/**
+ * Server capabilities (owner-server deployment).
+ *
+ * The owner-server deployment is a real concern: local map tiles/styles, fonts,
+ * sprites and the model/OCR/embedding services all run on the owner's Linux
+ * host. This endpoint is the deployment's honest self-description — it reports
+ * exactly what is wired in *this* process so nobody reads a running API as a
+ * fully-provisioned deployment.
+ *
+ * It reveals infrastructure configuration, so it is gated on `settings.read`
+ * (operator + reviewer), not open to every reader.
+ */
+
+const API_VERSION = '1.0.0';
+
+/** Bytes-per-service description, kept here so the report and adapters agree. */
+function services(): Capability[] {
+  const ai = isConfigured(SERVICE_ENV.ai.url);
+  const embedding = isConfigured(SERVICE_ENV.embedding.url);
+  const ocr = isConfigured(SERVICE_ENV.ocr.url);
+  const translation = isConfigured(SERVICE_ENV.translation.url);
+  const datastore = isConfigured(SERVICE_ENV.datastore.url);
+
+  return [
+    {
+      key: 'datastore',
+      purpose: 'Durable persistence of reports, evidence and products.',
+      state: datastore ? 'configured' : 'in_memory',
+      external: datastore,
+      detail: datastore
+        ? 'A datastore service is configured; the in-memory stores remain the working set in this build.'
+        : 'In-memory stores only (pending the Gate G1 data-store decision). Data is lost on restart; seed it back.',
+    },
+    {
+      key: 'ai_gateway',
+      purpose: 'Draft analytical text for AI-eligible workflow stages.',
+      state: ai ? 'configured' : 'not_configured',
+      external: ai,
+      detail: ai
+        ? 'An OpenAI-compatible AI destination is configured; invocations are real and not simulated.'
+        : 'No AI destination configured; the gateway returns a clearly-marked stub and marks output simulated.',
+    },
+    {
+      key: 'embedding',
+      purpose: 'Semantic retrieval over registered document chunks.',
+      state: embedding ? 'configured' : 'not_configured',
+      external: embedding,
+      detail: embedding
+        ? 'An embedding service is configured; retrieval ranks chunks by cosine similarity.'
+        : 'No embedding service configured; retrieval matches lexically and reports strategy "lexical".',
+    },
+    {
+      key: 'ocr',
+      purpose: 'Extract text from an uploaded document image.',
+      state: ocr ? 'configured' : 'not_configured',
+      external: ocr,
+      detail: ocr
+        ? 'An OCR service is configured; an image submission is extracted to text before chunking.'
+        : 'No OCR service configured; an image submission without text is refused with 503 not_configured.',
+    },
+    {
+      key: 'translation',
+      purpose: 'Machine-translate a report account into another report language.',
+      state: translation ? 'configured' : 'not_configured',
+      external: translation,
+      detail: translation
+        ? 'A machine-translation service is configured; produced text is marked machine and simulated false.'
+        : 'No machine-translation service configured; the machine endpoint refuses with 503 not_configured.',
+    },
+  ];
+}
+
+function assets(): Capability[] {
+  const tiles = isConfigured(ASSET_ENV.map_tiles);
+  const style = isConfigured(ASSET_ENV.map_style);
+  const sprites = isConfigured(ASSET_ENV.sprites);
+  const fonts = isConfigured(ASSET_ENV.fonts);
+  return [
+    { key: 'map_tiles', purpose: 'Local map tile origin served by the owner server.', state: tiles ? 'configured' : 'not_configured', external: tiles, detail: tiles ? 'A local tile origin is configured.' : 'No local tile origin configured; map tiles are not served from this deployment.' },
+    { key: 'map_style', purpose: 'Local map style document.', state: style ? 'configured' : 'not_configured', external: style, detail: style ? 'A local map style is configured.' : 'No local map style configured.' },
+    { key: 'sprites', purpose: 'Map symbol sprite sheet.', state: sprites ? 'configured' : 'not_configured', external: sprites, detail: sprites ? 'A sprite origin is configured.' : 'No sprite origin configured.' },
+    { key: 'fonts', purpose: 'Arabic-capable fonts served locally.', state: fonts ? 'configured' : 'not_configured', external: fonts, detail: fonts ? 'A local font origin is configured.' : 'No local font origin configured; Arabic glyph delivery is not available from this deployment.' },
+  ];
+}
+
+const NOTES = [
+  'This endpoint describes this process, not the intended deployment: it says what is wired, never what is planned.',
+  'No service is called to produce this report; states reflect configuration only.',
+  'Static asset origins (tiles, styles, sprites, fonts) are published for the client, not proxied here.',
+];
+
+export function getCapabilities(access: AccessContext, startedAt: number): ServerCapabilities {
+  requirePermission(access, 'settings.read');
+  return {
+    server: {
+      api_version: API_VERSION,
+      node_version: process.version,
+      uptime_seconds: Math.max(0, Math.round((Date.now() - startedAt) / 1000)),
+    },
+    capabilities: [...services(), ...assets()],
+    notes: NOTES,
+  };
+}

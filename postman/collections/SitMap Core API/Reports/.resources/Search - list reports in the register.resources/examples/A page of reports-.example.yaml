@@ -1,0 +1,134 @@
+$kind: http-example
+name: A page of reports.
+request:
+  url: "{{baseUrl}}/reports?status=assessed&layer=string&criticality=routine&anchor_kind=unplaced&q=string&limit=50&cursor=string"
+  method: GET
+  headers:
+    - key: Authorization
+      value: Bearer <token>
+      description: "Added as a part of security scheme: bearer"
+    - key: Accept
+      value: application/json
+  queryParams:
+    status: assessed
+    layer: string
+    criticality: routine
+    anchor_kind: unplaced
+    q: string
+    limit: "50"
+    cursor: string
+  body:
+    type: text
+    content: ""
+response:
+  statusCode: 200
+  statusText: OK
+  headers:
+    Content-Type: application/json
+  body:
+    type: json
+    content: |-
+      {
+        "items": [
+          {
+            "id": "rep_ed8593602b9dec11b2460b3d",
+            "revision": 2639,
+            "status": "pending",
+            "provenance": {
+              "source_category": "sitmap_record",
+              "original_text": "string",
+              "sender": "string",
+              "event_time": "2018-05-14T01:17:39.308Z",
+              "receipt_time": "1947-01-28T20:11:59.293Z",
+              "system_ref": "string",
+              "document_ref": "string"
+            },
+            "handling": {
+              "layer": "string",
+              "criticality": "immediate",
+              "classification": "INTERNAL",
+              "reliability": "D",
+              "credibility": "4"
+            },
+            "location": {
+              "kind": "town",
+              "latitude": -62.49480846337974,
+              "longitude": 109.20212997123599,
+              "place_name": "string",
+              "country": "string",
+              "precision_m": 6315,
+              "uncertainty_radius_m": 1715,
+              "basis_note": "string",
+              "place_id": "plc_e37cb95a5ec382b62c625954",
+              "accepted_suggestion": false
+            },
+            "created_at": "1993-10-25T19:14:10.678Z",
+            "revisions": [
+              {
+                "revision": 3450,
+                "created_at": "1993-08-03T14:44:15.634Z",
+                "created_by": "usr_01f1c4d90ab34e21b7c8d9e1",
+                "reason": "string"
+              },
+              {
+                "revision": 3922,
+                "created_at": "2022-12-22T16:27:30.584Z",
+                "created_by": "usr_01f1c4d90ab34e21b7c8d9e1",
+                "reason": "string"
+              }
+            ],
+            "assessment_version": 1830
+          },
+          {
+            "id": "rep_bec75a372d12a804a192c0f8",
+            "revision": 7859,
+            "status": "published",
+            "provenance": {
+              "source_category": "field_report",
+              "original_text": "string",
+              "sender": "string",
+              "event_time": "1973-10-09T16:34:30.317Z",
+              "receipt_time": "1977-10-05T10:24:27.272Z",
+              "system_ref": "string",
+              "document_ref": "string"
+            },
+            "handling": {
+              "layer": "string",
+              "criticality": "routine",
+              "classification": "PUBLIC",
+              "reliability": "C",
+              "credibility": "1"
+            },
+            "location": {
+              "kind": "exact",
+              "latitude": -30.34068481530994,
+              "longitude": -127.85416175611317,
+              "place_name": "string",
+              "country": "string",
+              "precision_m": 6366,
+              "uncertainty_radius_m": 4156,
+              "basis_note": "string",
+              "place_id": "plc_c6953f78b4b43a0aa0069d6d",
+              "accepted_suggestion": true
+            },
+            "created_at": "1978-07-19T09:03:44.180Z",
+            "revisions": [
+              {
+                "revision": 7087,
+                "created_at": "1952-10-09T15:44:03.670Z",
+                "created_by": "usr_01f1c4d90ab34e21b7c8d9e1",
+                "reason": "string"
+              },
+              {
+                "revision": 9590,
+                "created_at": "1976-08-30T07:32:04.932Z",
+                "created_by": "usr_01f1c4d90ab34e21b7c8d9e1",
+                "reason": "string"
+              }
+            ],
+            "assessment_version": 6716
+          }
+        ],
+        "next_cursor": "string"
+      }
+order: 1000

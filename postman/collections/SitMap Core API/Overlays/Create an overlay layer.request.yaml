@@ -1,0 +1,49 @@
+$kind: http-request
+description: |
+  Creates an overlay layer owned by the caller. An overlay layer is a
+  container, not a report grouping: reports keep their own handling layer.
+  Visibility starts visible; it is a display flag only.
+url: "{{baseUrl}}/overlays"
+method: POST
+headers:
+  Content-Type: application/json
+  Accept: application/json
+body:
+  type: json
+  content: |-
+      {
+        "name": "Operational boundary overlay"
+      }
+auth:
+  type: bearer
+  credentials:
+    token: "{{bearerToken}}"
+settings: {}
+examples: ./.resources/Create an overlay layer.resources/examples
+order: 1000
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test('overlay layer created with 201', () => {
+        pm.response.to.have.status(201);
+      });
+
+      pm.test('overlay creation is audited', () => {
+        pm.expect(pm.response.headers.has('X-Audit-Id')).to.be.true;
+      });
+
+      const body = pm.response.json();
+
+      pm.test('a new overlay layer is visible and holds no objects yet', () => {
+        pm.expect(body.visible).to.eql(true);
+        pm.expect(body.objects).to.be.an('array').with.length(0);
+      });
+
+      pm.test('an overlay layer is owned by its creator, separate from any report grouping', () => {
+        pm.expect(body.owner).to.be.a('string').and.not.empty;
+      });
+
+      if (body.id) {
+        pm.environment.set('overlayLayerId', body.id);
+      }

@@ -1,0 +1,26 @@
+$kind: http-request
+description: ""
+url: "{{baseUrl}}/collation-runs/{{collationRunId}}"
+method: GET
+headers:
+  Accept: application/json
+auth:
+  type: bearer
+  credentials:
+    token: "{{bearerToken}}"
+settings: {}
+examples: ./.resources/Read a collation run with its counts and contributing records.resources/examples
+order: 3000
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test('collation run read with 200', () => {
+        pm.response.to.have.status(200);
+      });
+      const body = pm.response.json();
+      pm.test('read returns the run with its counts and findings', () => {
+        pm.expect(body.id).to.eql(pm.environment.get('collationRunId'));
+        pm.expect(body.current).to.be.an('object');
+        pm.expect(body.candidate_findings).to.be.an('array');
+      });

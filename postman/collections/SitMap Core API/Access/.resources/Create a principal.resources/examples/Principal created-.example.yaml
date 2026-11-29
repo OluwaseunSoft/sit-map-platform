@@ -1,0 +1,61 @@
+$kind: http-example
+name: Principal created.
+request:
+  url: "{{baseUrl}}/access/principals"
+  method: POST
+  headers:
+    - key: Authorization
+      value: Bearer <token>
+      description: "Added as a part of security scheme: bearer"
+    - key: Accept
+      value: application/json
+  body:
+    type: json
+    content: |-
+      {
+        "id": "usr_iqfh0z5",
+        "display_name": "string",
+        "roles": [
+          "string"
+        ],
+        "clearance": "RESTRICTED",
+        "allowed_layers": [
+          "string",
+          "string"
+        ],
+        "permissions": [
+          "string",
+          "string"
+        ],
+        "org_id": "string"
+      }
+response:
+  statusCode: 201
+  statusText: Created
+  headers:
+    Location: https://WmesPWtMEZIeWKohfhGRzENfkHlLZE.mqrnBf+ilthHnaz5g.aJCpOVTGD
+    X-Audit-Id: string
+    Content-Type: application/json
+  body:
+    type: json
+    content: |-
+      {
+        "id": "usr_423gn",
+        "display_name": "string",
+        "roles": [
+          "string",
+          "string"
+        ],
+        "active": false,
+        "org_id": "string",
+        "clearance": "PUBLIC",
+        "allowed_layers": [
+          "string",
+          "string"
+        ],
+        "permissions": [
+          "string",
+          "string"
+        ]
+      }
+order: 1000

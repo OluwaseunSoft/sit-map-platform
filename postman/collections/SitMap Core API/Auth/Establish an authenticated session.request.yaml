@@ -1,0 +1,47 @@
+$kind: http-request
+description: |
+  Authenticates a user against the owner's configured identity service and
+  returns a session token plus the resolved access context (membership,
+  roles, permissions, clearance, allowed layers). Access scope is resolved
+  server-side and is authoritative for every later request.
+url: "{{baseUrl}}/auth/session"
+method: POST
+headers:
+  Content-Type: application/json
+  Accept: application/json
+body:
+  type: json
+  content: |-
+      {
+        "username": "{{username}}",
+        "password": "{{password}}"
+      }
+settings: {}
+examples: ./.resources/Establish an authenticated session.resources/examples
+order: 1000
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test('session created with 200', () => {
+        pm.response.to.have.status(200);
+      });
+
+      const body = pm.response.json();
+
+      pm.test('response carries a token and an access context', () => {
+        pm.expect(body).to.have.property('token');
+        pm.expect(body).to.have.property('access');
+      });
+
+      pm.test('access context is server-resolved and complete', () => {
+        const a = body.access;
+        pm.expect(a).to.have.property('org_id');
+        pm.expect(a.clearance).to.be.oneOf(['PUBLIC', 'INTERNAL', 'CONFIDENTIAL', 'RESTRICTED']);
+        pm.expect(a.allowed_layers).to.be.an('array');
+        pm.expect(a.permissions).to.be.an('array');
+      });
+
+      if (body.token) {
+        pm.environment.set('bearerToken', body.token);
+      }

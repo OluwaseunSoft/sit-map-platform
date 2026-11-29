@@ -1,0 +1,8 @@
+$kind: collection
+description: |
+  Symbol catalog. Basic presets are available now; full APP-6 symbols are
+  **gated** on agreeing the edition/profile (plan D-05) and validating a
+  catalog. Until the gate is open, SIDC decoding is unavailable and a
+  structurally valid SIDC is reported as *not validated as a certified
+  symbol* — structural shape is not certification.
+order: 10000

@@ -1,0 +1,44 @@
+$kind: http-example
+name: |
+  The gate refused publication. `code` is `stale_evidence` when pinned
+  sources changed, or `validation_error` is not used here — an unlocated
+  or missing assessment is reported as `precision_conflict` or
+  `not_found` respectively.
+request:
+  url: "{{baseUrl}}/reports/:reportId/approval"
+  method: POST
+  headers:
+    - key: Authorization
+      value: Bearer <token>
+      description: "Added as a part of security scheme: bearer"
+    - key: Accept
+      value: application/json
+  pathVariables:
+    - key: reportId
+      value: rep_01f1c4d90ab34e21b7c8d9e0
+      disabled: false
+      description: (Required) Stable identifier of a report (not a revision).
+  body:
+    type: json
+    content: |-
+      {
+        "note": "string",
+        "location_confirmed": false,
+        "assessment_version": 9672
+      }
+response:
+  statusCode: 409
+  statusText: Conflict
+  headers:
+    Content-Type: application/json
+  body:
+    type: json
+    content: |-
+      {
+        "type": "https://sitmap.local/problems/stale-evidence",
+        "title": "Stale evidence",
+        "status": 409,
+        "code": "stale_evidence",
+        "detail": "A pinned source has changed since the worksheet was saved; re-check and save the judgment again before approval."
+      }
+order: 5000

@@ -1,0 +1,73 @@
+$kind: http-request
+description: |
+  Registers a document with a caller-supplied `checksum` so duplicates are
+  detectable, a classification, and its extracted text. The text is split
+  into citable chunks. Parsing, OCR and embedding are **simulated** here —
+  the document records `simulated: true` and a caller must not treat the
+  chunks as model-derived.
+
+  A document is scope-bound: retrieval only ever returns chunks the caller
+  is cleared for and whose layer is in scope.
+url: "{{baseUrl}}/knowledge/documents"
+method: POST
+headers:
+  Content-Type: application/json
+  Accept: application/json
+body:
+  type: json
+  content: |-
+      {
+        "title": "Patrol log extract",
+        "classification": "INTERNAL",
+        "layer": "{{reporterLayer}}",
+        "checksum": "sha256:placeholder-replaced-per-run",
+        "media_type": "text/plain",
+        "text": "At 0710 two unidentified vehicles were seen near the eastern checkpoint. The patrol reported the sighting by radio. No independent corroboration was available at the time of receipt.",
+        "chunk_size": 60
+      }
+auth:
+  type: bearer
+  credentials:
+    token: "{{bearerToken}}"
+settings: {}
+examples: ./.resources/Register a source document for retrieval.resources/examples
+order: 1000
+scripts:
+  - type: beforeRequest
+    language: text/javascript
+    code: |-
+      // Repeatable runs: a unique checksum per run, so duplicate detection does
+      // not reject a second run against the same registry.
+      const runId = `${Date.now()}-${Math.floor(Math.random() * 100000)}`;
+      const body = JSON.parse(pm.request.body.raw);
+      body.checksum = `sha256:run-${runId}`;
+      pm.request.body.raw = JSON.stringify(body);
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test('document registered with 201', () => {
+        pm.response.to.have.status(201);
+      });
+
+      pm.test('registration is audited', () => {
+        pm.expect(pm.response.headers.has('X-Audit-Id')).to.be.true;
+      });
+
+      const body = pm.response.json();
+
+      pm.test('the document is honestly marked simulated while no parser/OCR/embedding is wired', () => {
+        pm.expect(body.simulated).to.eql(true);
+      });
+
+      pm.test('the document is split into citable, ordered chunks', () => {
+        pm.expect(body.chunks).to.be.an('array').with.length.greaterThan(1);
+        pm.expect(body.chunks[0].index).to.eql(0);
+      });
+
+      pm.test('the document records the checksum used for duplicate detection', () => {
+        pm.expect(body.checksum).to.be.a('string').and.not.empty;
+      });
+
+      if (body.id) {
+        pm.environment.set('documentId', body.id);
+      }

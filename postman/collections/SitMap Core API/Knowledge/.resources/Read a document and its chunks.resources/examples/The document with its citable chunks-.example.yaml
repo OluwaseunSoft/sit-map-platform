@@ -1,0 +1,48 @@
+$kind: http-example
+name: The document with its citable chunks.
+request:
+  url: "{{baseUrl}}/knowledge/documents/:documentId"
+  method: GET
+  headers:
+    - key: Authorization
+      value: Bearer <token>
+      description: "Added as a part of security scheme: bearer"
+    - key: Accept
+      value: application/json
+  pathVariables:
+    - key: documentId
+      value: doc_01f1c4d90ab34e21b7c8d9a4
+      disabled: false
+      description: (Required) Identifier of a source document.
+  body:
+    type: text
+    content: ""
+response:
+  statusCode: 200
+  statusText: OK
+  headers:
+    Content-Type: application/json
+  body:
+    type: json
+    content: |-
+      {
+        "id": "doc_83b13fa392b406d1286dc1d6",
+        "title": "string",
+        "classification": "CONFIDENTIAL",
+        "layer": "string",
+        "checksum": "string",
+        "simulated": false,
+        "chunks": [
+          {
+            "index": 3101,
+            "text": "string"
+          },
+          {
+            "index": 82,
+            "text": "string"
+          }
+        ],
+        "created_at": "1967-05-08T21:15:55.554Z",
+        "media_type": "string"
+      }
+order: 1000

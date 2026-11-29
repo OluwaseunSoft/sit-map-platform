@@ -1,0 +1,25 @@
+$kind: http-request
+description: ""
+url: "{{baseUrl}}/collation-runs"
+method: GET
+headers:
+  Accept: application/json
+auth:
+  type: bearer
+  credentials:
+    token: "{{bearerToken}}"
+settings: {}
+examples: ./.resources/List collation runs visible to the caller.resources/examples
+order: 2000
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test('collation runs listed with 200', () => {
+        pm.response.to.have.status(200);
+      });
+      const body = pm.response.json();
+      pm.test('the list contains the run created earlier', () => {
+        pm.expect(body).to.be.an('array');
+        pm.expect(body.some(r => r.id === pm.environment.get('collationRunId'))).to.be.true;
+      });

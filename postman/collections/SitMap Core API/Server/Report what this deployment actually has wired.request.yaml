@@ -1,0 +1,46 @@
+$kind: http-request
+description: |
+  A truthful self-description of the process: for each external service
+  (datastore, AI gateway, embedding, OCR, machine translation) and each
+  static asset origin (map tiles, style, sprites, fonts) it reports whether
+  that capability is configured. No service is called to produce it; states
+  reflect configuration only. Gated on `settings.read` because it reveals
+  infrastructure configuration.
+url: "{{baseUrl}}/server/capabilities"
+method: GET
+headers:
+  Accept: application/json
+auth:
+  type: bearer
+  credentials:
+    token: "{{bearerToken}}"
+settings: {}
+examples: ./.resources/Report what this deployment actually has wired.resources/examples
+order: 1000
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test('capabilities read with 200', () => {
+        pm.response.to.have.status(200);
+      });
+
+      const body = pm.response.json();
+
+      pm.test('the server block reports a version and uptime', () => {
+        pm.expect(body.server.api_version).to.be.a('string').and.not.empty;
+        pm.expect(body.server.uptime_seconds).to.be.a('number');
+      });
+
+      pm.test('every capability carries an explicit state, never an implied one', () => {
+        const keys = body.capabilities.map(c => c.key).sort();
+        pm.expect(keys).to.include('ai_gateway');
+        pm.expect(keys).to.include('embedding');
+        pm.expect(keys).to.include('ocr');
+        pm.expect(keys).to.include('translation');
+        body.capabilities.forEach(c => {
+          pm.expect(c.state).to.be.oneOf(['configured', 'not_configured', 'in_memory']);
+          pm.expect(c.external).to.be.a('boolean');
+          pm.expect(c.detail).to.be.a('string').and.not.empty;
+        });
+      });

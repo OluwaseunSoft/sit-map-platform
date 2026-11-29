@@ -1,0 +1,9 @@
+$kind: collection
+description: |
+  Access administration: principals, roles and permissions. This is the
+  *authorisation* half of identity, which SitMap owns; authentication is
+  delegated to the owner's identity service. Enforcement is by permission,
+  not role name. A change here takes effect on the affected principal's next
+  call, because the server re-reads the authorisation store rather than
+  trusting the token's claims.
+order: 16000

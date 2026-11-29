@@ -1,0 +1,34 @@
+$kind: http-request
+description: |
+  Returns every matching entry plus an explicit `ambiguous` flag and notes.
+  Resolution is conservative: a query that matches nothing returns no
+  matches with an explanation, never a fabricated nearest guess. Selecting
+  a candidate and writing its coordinates onto a report is a separate,
+  authorised action (`PUT /reports/{reportId}/anchor`), so a search result
+  can never silently become an incident's position.
+url: "{{baseUrl}}/places/resolve?q=Ajdabiya"
+method: GET
+headers:
+  Accept: application/json
+queryParams:
+  q: Ajdabiya
+auth:
+  type: bearer
+  credentials:
+    token: "{{bearerToken}}"
+settings: {}
+examples: ./.resources/Resolve a free-text place query to directory candidates.resources/examples
+order: 3000
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test('resolution responds 200', () => {
+        pm.response.to.have.status(200);
+      });
+      const body = pm.response.json();
+      pm.test('resolution reports matches and an explicit ambiguity flag', () => {
+        pm.expect(body.matches).to.be.an('array');
+        pm.expect(body.ambiguous).to.be.a('boolean');
+        pm.expect(body.notes).to.be.an('array').with.length.greaterThan(0);
+      });

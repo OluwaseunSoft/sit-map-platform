@@ -1,0 +1,50 @@
+$kind: http-example
+name: Place registered.
+request:
+  url: "{{baseUrl}}/places"
+  method: POST
+  headers:
+    - key: Authorization
+      value: Bearer <token>
+      description: "Added as a part of security scheme: bearer"
+    - key: Accept
+      value: application/json
+  body:
+    type: json
+    content: |-
+      {
+        "name": "string",
+        "country": "string",
+        "latitude": 50.531113715842366,
+        "longitude": 75.06018748506904,
+        "precision_m": 6699.927640621783,
+        "aliases": [
+          "string",
+          "string"
+        ],
+        "region": "string"
+      }
+response:
+  statusCode: 201
+  statusText: Created
+  headers:
+    Location: https://WmesPWtMEZIeWKohfhGRzENfkHlLZE.mqrnBf+ilthHnaz5g.aJCpOVTGD
+    X-Audit-Id: string
+    Content-Type: application/json
+  body:
+    type: json
+    content: |-
+      {
+        "id": "plc_7adbf14f66a7b43ca032b9cf",
+        "name": "string",
+        "aliases": [
+          "string",
+          "string"
+        ],
+        "country": "string",
+        "latitude": -44.43517288193107,
+        "longitude": -32.60091986507177,
+        "precision_m": 4802.267283666879,
+        "region": "string"
+      }
+order: 1000

@@ -1,0 +1,83 @@
+$kind: http-example
+name: Report published to the main map; assessment marked approved.
+request:
+  url: "{{baseUrl}}/reports/:reportId/approval"
+  method: POST
+  headers:
+    - key: Authorization
+      value: Bearer <token>
+      description: "Added as a part of security scheme: bearer"
+    - key: Accept
+      value: application/json
+  pathVariables:
+    - key: reportId
+      value: rep_01f1c4d90ab34e21b7c8d9e0
+      disabled: false
+      description: (Required) Stable identifier of a report (not a revision).
+  body:
+    type: json
+    content: |-
+      {
+        "note": "string",
+        "location_confirmed": false,
+        "assessment_version": 9672
+      }
+response:
+  statusCode: 200
+  statusText: OK
+  headers:
+    X-Audit-Id: string
+    Content-Type: application/json
+  body:
+    type: json
+    content: |-
+      {
+        "id": "rep_8205d5996df3ad9f04f156a9",
+        "revision": 9192,
+        "status": "in_review",
+        "provenance": {
+          "source_category": "document_image",
+          "original_text": "string",
+          "sender": "string",
+          "event_time": "1991-01-01T22:41:09.062Z",
+          "receipt_time": "2021-11-01T20:49:43.699Z",
+          "system_ref": "string",
+          "document_ref": "string"
+        },
+        "handling": {
+          "layer": "string",
+          "criticality": "immediate",
+          "classification": "PUBLIC",
+          "reliability": "E",
+          "credibility": "2"
+        },
+        "location": {
+          "kind": "unplaced",
+          "latitude": -71.37721845880151,
+          "longitude": 83.44416970387101,
+          "place_name": "string",
+          "country": "string",
+          "precision_m": 3134,
+          "uncertainty_radius_m": 9585,
+          "basis_note": "string",
+          "place_id": "plc_263159a98fcd30552b339125",
+          "accepted_suggestion": false
+        },
+        "created_at": "2019-05-22T22:20:51.995Z",
+        "revisions": [
+          {
+            "revision": 3976,
+            "created_at": "1980-12-27T09:27:23.479Z",
+            "created_by": "usr_01f1c4d90ab34e21b7c8d9e1",
+            "reason": "string"
+          },
+          {
+            "revision": 3290,
+            "created_at": "1970-11-29T14:22:04.255Z",
+            "created_by": "usr_01f1c4d90ab34e21b7c8d9e1",
+            "reason": "string"
+          }
+        ],
+        "assessment_version": 5055
+      }
+order: 1000

@@ -1,0 +1,26 @@
+$kind: http-request
+description: ""
+url: "{{baseUrl}}/reports/{{reportId}}/translations"
+method: GET
+headers:
+  Accept: application/json
+auth:
+  type: bearer
+  credentials:
+    token: "{{bearerToken}}"
+settings: {}
+examples: ./.resources/Read a report's translations.resources/examples
+order: 7000
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test('translations read with 200', () => {
+        pm.response.to.have.status(200);
+      });
+      const body = pm.response.json();
+      pm.test('read returns the original account and the marked translation together', () => {
+        pm.expect(body.original_language).to.eql('en');
+        pm.expect(body.original_text).to.be.a('string').and.not.empty;
+        pm.expect(body.translations.some(t => t.language === 'ar' && t.is_translation === true)).to.be.true;
+      });

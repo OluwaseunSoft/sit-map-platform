@@ -1,0 +1,8 @@
+$kind: collection
+description: |
+  Location anchors, precision and uncertainty, and the local place
+  directory. Distinct from map view state. A town anchor may be resolved from
+  a directory entry, which records *which* entry produced the coordinates;
+  an uncertainty radius requires a centre; and approximate is never silently
+  promoted to exact.
+order: 3000

@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en" dir="ltr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>SitMap</title>
+    <link rel="stylesheet" href="/web/styles.css" />
+  </head>
+  <body>
+    <!-- Login: the SPA is not secret, but every API call it makes needs a session. -->
+    <section id="login" class="login" hidden>
+      <form id="login-form" class="card login-card">
+        <h1 class="brand">SitMap</h1>
+        <p class="muted" id="login-intro">Sign in as a development principal.</p>
+
+        <label for="username">Principal</label>
+        <select id="username" name="username">
+          <option value="usr_operator_dev">Operator (Dev)</option>
+          <option value="usr_reviewer_dev">Reviewer (Dev)</option>
+          <option value="usr_viewer_dev">Viewer (Dev)</option>
+        </select>
+
+        <label for="password">Password</label>
+        <input id="password" name="password" type="password" value="dev-password" autocomplete="current-password" />
+
+        <button type="submit" id="signin">Sign in</button>
+        <p class="error" id="login-error" hidden></p>
+      </form>
+    </section>
+
+    <!-- Application shell -->
+    <section id="app" hidden>
+      <header class="topbar">
+        <span class="brand">SitMap</span>
+        <nav id="nav" class="nav" aria-label="Main"></nav>
+        <div class="topbar-right">
+          <label class="dir-control">
+            <span data-i18n="ui.locale">Language</span>
+            <select id="locale">
+              <option value="en">English</option>
+              <option value="ar">العربية</option>
+            </select>
+          </label>
+          <label class="dir-control">
+            <span data-i18n="ui.alignment">Alignment</span>
+            <select id="alignment">
+              <option value="left">left</option>
+              <option value="right">right</option>
+            </select>
+          </label>
+          <span id="principal" class="chip"></span>
+          <button id="signout" class="ghost" data-i18n="ui.signout">Sign out</button>
+        </div>
+      </header>
+
+      <main id="main" class="content"></main>
+    </section>
+
+    <script src="/web/app.js"></script>
+  </body>
+</html>

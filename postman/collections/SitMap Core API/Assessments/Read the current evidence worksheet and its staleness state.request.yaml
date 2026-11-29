@@ -1,0 +1,27 @@
+$kind: http-request
+description: ""
+url: "{{baseUrl}}/reports/{{reportId}}/assessment"
+method: GET
+headers:
+  Accept: application/json
+auth:
+  type: bearer
+  credentials:
+    token: "{{bearerToken}}"
+settings: {}
+examples: ./.resources/Read the current evidence worksheet and its staleness state.resources/examples
+order: 2000
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test('assessment read with 200', () => {
+        pm.response.to.have.status(200);
+      });
+
+      const body = pm.response.json();
+
+      pm.test('assessment exposes an explicit staleness flag', () => {
+        pm.expect(body).to.have.property('stale');
+        pm.expect(body.stale).to.be.a('boolean');
+      });

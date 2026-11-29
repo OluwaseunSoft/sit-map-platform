@@ -1,0 +1,33 @@
+$kind: http-request
+description: |
+  The directory is local, owner-supplied reference data, not a platform
+  assertion. Reading it is open to any reader; adding an entry changes
+  what future resolutions can find.
+url: "{{baseUrl}}/places"
+method: GET
+headers:
+  Accept: application/json
+queryParams: {}
+auth:
+  type: bearer
+  credentials:
+    token: "{{bearerToken}}"
+settings: {}
+examples: ./.resources/List places in the local directory (gazetteer).resources/examples
+order: 1000
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test('place directory listed with 200', () => {
+        pm.response.to.have.status(200);
+      });
+      const body = pm.response.json();
+      pm.test('the directory is non-empty local reference data', () => {
+        pm.expect(body).to.be.an('array').with.length.greaterThan(0);
+        pm.expect(body[0].id).to.be.a('string');
+        pm.expect(body[0].latitude).to.be.a('number');
+      });
+      if (body[0] && body[0].id) {
+        pm.environment.set('knownPlaceId', body[0].id);
+      }

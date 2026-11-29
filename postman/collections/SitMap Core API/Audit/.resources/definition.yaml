@@ -1,0 +1,7 @@
+$kind: collection
+description: |
+  The audit trail. Configuration changes, approvals, denials and AI usage are
+  recorded as metadata only — who, what action, which target, and a
+  non-secret summary. Prompt text, credential material and field values are
+  never written to it.
+order: 17000

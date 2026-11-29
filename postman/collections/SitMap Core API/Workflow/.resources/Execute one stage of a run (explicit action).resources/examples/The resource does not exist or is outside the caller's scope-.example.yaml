@@ -1,0 +1,41 @@
+$kind: http-example
+name: The resource does not exist or is outside the caller's scope.
+request:
+  url: "{{baseUrl}}/workflow-runs/:runId/stages/:stageId/run"
+  method: POST
+  headers:
+    - key: Authorization
+      value: Bearer <token>
+      description: "Added as a part of security scheme: bearer"
+    - key: Accept
+      value: application/json
+  pathVariables:
+    - key: runId
+      value: run_01f1c4d90ab34e21b7c8d9f0
+      disabled: false
+      description: (Required) Identifier of a controlled workflow run.
+    - key: stageId
+      value: source_preservation
+      disabled: false
+      description: |
+        (Required) The stage to execute, named by its role in the documented incident
+        workflow.
+  body:
+    type: text
+    content: ""
+response:
+  statusCode: 404
+  statusText: Not Found
+  headers:
+    Content-Type: application/json
+  body:
+    type: json
+    content: |-
+      {
+        "type": "https://sitmap.local/problems/not-found",
+        "title": "Not found",
+        "status": 404,
+        "code": "not_found",
+        "detail": "No report with that identifier is visible in the caller's scope."
+      }
+order: 4000

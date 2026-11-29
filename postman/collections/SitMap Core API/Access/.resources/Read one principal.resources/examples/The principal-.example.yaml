@@ -1,0 +1,47 @@
+$kind: http-example
+name: The principal.
+request:
+  url: "{{baseUrl}}/access/principals/:principalId"
+  method: GET
+  headers:
+    - key: Authorization
+      value: Bearer <token>
+      description: "Added as a part of security scheme: bearer"
+    - key: Accept
+      value: application/json
+  pathVariables:
+    - key: principalId
+      value: usr_operator_dev
+      disabled: false
+      description: (Required) Identifier of a principal.
+  body:
+    type: text
+    content: ""
+response:
+  statusCode: 200
+  statusText: OK
+  headers:
+    Content-Type: application/json
+  body:
+    type: json
+    content: |-
+      {
+        "id": "usr_423gn",
+        "display_name": "string",
+        "roles": [
+          "string",
+          "string"
+        ],
+        "active": false,
+        "org_id": "string",
+        "clearance": "PUBLIC",
+        "allowed_layers": [
+          "string",
+          "string"
+        ],
+        "permissions": [
+          "string",
+          "string"
+        ]
+      }
+order: 1000

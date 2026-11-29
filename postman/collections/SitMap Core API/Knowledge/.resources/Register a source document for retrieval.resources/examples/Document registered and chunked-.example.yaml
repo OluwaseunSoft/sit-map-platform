@@ -1,0 +1,55 @@
+$kind: http-example
+name: Document registered and chunked.
+request:
+  url: "{{baseUrl}}/knowledge/documents"
+  method: POST
+  headers:
+    - key: Authorization
+      value: Bearer <token>
+      description: "Added as a part of security scheme: bearer"
+    - key: Accept
+      value: application/json
+  body:
+    type: json
+    content: |-
+      {
+        "title": "string",
+        "classification": "INTERNAL",
+        "layer": "string",
+        "checksum": "string",
+        "media_type": "string",
+        "text": "string",
+        "image_base64": "string",
+        "chunk_size": 9068
+      }
+response:
+  statusCode: 201
+  statusText: Created
+  headers:
+    Location: https://WmesPWtMEZIeWKohfhGRzENfkHlLZE.mqrnBf+ilthHnaz5g.aJCpOVTGD
+    X-Audit-Id: string
+    Content-Type: application/json
+  body:
+    type: json
+    content: |-
+      {
+        "id": "doc_83b13fa392b406d1286dc1d6",
+        "title": "string",
+        "classification": "CONFIDENTIAL",
+        "layer": "string",
+        "checksum": "string",
+        "simulated": false,
+        "chunks": [
+          {
+            "index": 3101,
+            "text": "string"
+          },
+          {
+            "index": 82,
+            "text": "string"
+          }
+        ],
+        "created_at": "1967-05-08T21:15:55.554Z",
+        "media_type": "string"
+      }
+order: 1000

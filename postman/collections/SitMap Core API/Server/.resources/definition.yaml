@@ -1,0 +1,10 @@
+$kind: collection
+description: |
+  Server capabilities and presentation reference data. The capabilities
+  endpoint is the deployment's honest self-description: it reports exactly
+  which external services and static assets are wired in this process, so a
+  running API is never read as a fully-provisioned deployment. The i18n
+  message catalog and the presentation resource manifest are the surfaces
+  the dashboard consumes; the dashboard UI itself lives outside this
+  repository.
+order: 11000

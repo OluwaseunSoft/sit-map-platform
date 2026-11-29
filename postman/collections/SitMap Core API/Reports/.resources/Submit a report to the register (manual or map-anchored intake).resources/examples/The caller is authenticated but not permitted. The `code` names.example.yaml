@@ -1,0 +1,62 @@
+$kind: http-example
+name: |
+  The caller is authenticated but not permitted. The `code` names the exact
+  denial reason so clients can present a correct, non-bypassable message.
+request:
+  url: "{{baseUrl}}/reports"
+  method: POST
+  headers:
+    - key: Authorization
+      value: Bearer <token>
+      description: "Added as a part of security scheme: bearer"
+    - key: Accept
+      value: application/json
+  body:
+    type: json
+    content: |-
+      {
+        "provenance": {
+          "source_category": "document_image",
+          "original_text": "string",
+          "sender": "string",
+          "event_time": "1993-12-24T07:05:48.627Z",
+          "receipt_time": "1986-03-04T21:34:05.465Z",
+          "system_ref": "string",
+          "document_ref": "string"
+        },
+        "handling": {
+          "layer": "string",
+          "criticality": "immediate",
+          "classification": "INTERNAL",
+          "reliability": "C",
+          "credibility": "5"
+        },
+        "location": {
+          "kind": "town",
+          "latitude": -61.996327713131905,
+          "longitude": 93.92643556930125,
+          "place_name": "string",
+          "country": "string",
+          "precision_m": 9353,
+          "uncertainty_radius_m": 6496,
+          "basis_note": "string",
+          "place_id": "plc_6544e4d8a083510ff639850a",
+          "accepted_suggestion": true
+        }
+      }
+response:
+  statusCode: 403
+  statusText: Forbidden
+  headers:
+    Content-Type: application/json
+  body:
+    type: json
+    content: |-
+      {
+        "type": "https://sitmap.local/problems/permission-denied",
+        "title": "Permission denied",
+        "status": 403,
+        "code": "permission_denied",
+        "detail": "This role lacks the report.ingest permission."
+      }
+order: 3000

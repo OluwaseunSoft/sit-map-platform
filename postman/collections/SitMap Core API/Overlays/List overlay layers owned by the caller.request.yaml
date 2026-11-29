@@ -1,0 +1,26 @@
+$kind: http-request
+description: ""
+url: "{{baseUrl}}/overlays"
+method: GET
+headers:
+  Accept: application/json
+auth:
+  type: bearer
+  credentials:
+    token: "{{bearerToken}}"
+settings: {}
+examples: ./.resources/List overlay layers owned by the caller.resources/examples
+order: 5000
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test('overlay layers listed with 200', () => {
+        pm.response.to.have.status(200);
+      });
+      const body = pm.response.json();
+      pm.test('the list contains only the caller-owned layer created earlier', () => {
+        pm.expect(body).to.be.an('array');
+        pm.expect(body.some(l => l.id === pm.environment.get('overlayLayerId'))).to.be.true;
+        pm.expect(body.every(l => l.owner === body[0].owner)).to.be.true;
+      });

@@ -1,0 +1,180 @@
+$kind: http-example
+name: The computed statistics view.
+request:
+  url: "{{baseUrl}}/stats/:view?period_start=2024-09-20T00:27:38.618Z&period_end=2024-09-20T00:27:38.618Z&layer=string&criticality=routine&classification=RESTRICTED&status=assessed&from=2024-09-20T00:27:38.618Z&to=2024-09-20T00:27:38.618Z&area=string"
+  method: GET
+  headers:
+    - key: Authorization
+      value: Bearer <token>
+      description: "Added as a part of security scheme: bearer"
+    - key: Accept
+      value: application/json
+  queryParams:
+    period_start: 2024-09-20T00:27:38.618Z
+    period_end: 2024-09-20T00:27:38.618Z
+    layer: string
+    criticality: routine
+    classification: RESTRICTED
+    status: assessed
+    from: 2024-09-20T00:27:38.618Z
+    to: 2024-09-20T00:27:38.618Z
+    area: string
+  pathVariables:
+    - key: view
+      value: evidence_quality
+      disabled: false
+      description: "(Required) "
+  body:
+    type: text
+    content: ""
+response:
+  statusCode: 200
+  statusText: OK
+  headers:
+    Content-Type: application/json
+  body:
+    type: json
+    content: |-
+      {
+        "view": "period_comparison",
+        "generated_at": "2004-12-17T09:13:24.429Z",
+        "limitations": [
+          "string",
+          "string"
+        ],
+        "period": {
+          "period_start": "1998-06-06T09:25:59.874Z",
+          "period_end": "1969-08-31T17:51:01.465Z"
+        },
+        "preceding_period": {
+          "period_start": "1965-06-18T09:09:00.706Z",
+          "period_end": "2005-05-01T02:50:53.508Z"
+        },
+        "total": 7173,
+        "reliability": [
+          {
+            "key": "string",
+            "count": 8005,
+            "report_ids": [
+              "rep_60249135b743a33ad9c9eb3e",
+              "rep_f154d70d79584112777132e9"
+            ]
+          },
+          {
+            "key": "string",
+            "count": 1134,
+            "report_ids": [
+              "rep_4fd0acecf1f7ee3fc803e5f6",
+              "rep_a84c198bc9bdc763a14aeaff"
+            ]
+          }
+        ],
+        "credibility": [
+          {
+            "key": "string",
+            "count": 9451,
+            "report_ids": [
+              "rep_79465df3763a8e54be8e1bed",
+              "rep_98eb59c1e247ad6970be706c"
+            ]
+          },
+          {
+            "key": "string",
+            "count": 5391,
+            "report_ids": [
+              "rep_3315bf2a164fec25cb58dbb3",
+              "rep_a1013e0749fd8a200207f72f"
+            ]
+          }
+        ],
+        "by_layer": [
+          {
+            "key": "string",
+            "count": 6078,
+            "report_ids": [
+              "rep_50e98b7102577c244471d7af",
+              "rep_040a5de365188556b19c51e1"
+            ]
+          },
+          {
+            "key": "string",
+            "count": 8865,
+            "report_ids": [
+              "rep_a6ed3ffe6575a08e13f9a6d3",
+              "rep_a64b5c2795093008614acdea"
+            ]
+          }
+        ],
+        "by_criticality": [
+          {
+            "key": "string",
+            "count": 2229,
+            "report_ids": [
+              "rep_b616b61ee6d8aabdda72cd08",
+              "rep_10d890b19c3626329d9f2571"
+            ]
+          },
+          {
+            "key": "string",
+            "count": 3024,
+            "report_ids": [
+              "rep_0dc7c1b15fdb752ccd699506",
+              "rep_90d32e67cf18e3ffedaca64d"
+            ]
+          }
+        ],
+        "by_status": [
+          {
+            "key": "string",
+            "count": 869,
+            "report_ids": [
+              "rep_a836ac12538191cf6a5b193f",
+              "rep_99fea910a3951091b0dad474"
+            ]
+          },
+          {
+            "key": "string",
+            "count": 2054,
+            "report_ids": [
+              "rep_e91fdf83f668c90d43393714",
+              "rep_b084f7fe4162180e84711f93"
+            ]
+          }
+        ],
+        "geography": {
+          "cells": [
+            {
+              "key": "string",
+              "label": "string",
+              "latitude": 3790.154755115509,
+              "longitude": 1904.3613178655505,
+              "count": 8353,
+              "report_ids": [
+                "rep_2744f549ad1ea6a989807e06",
+                "rep_34dc6fc242a3c92cd9484d62"
+              ]
+            },
+            {
+              "key": "string",
+              "label": "string",
+              "latitude": 5103.363855741918,
+              "longitude": 5049.900505691767,
+              "count": 7706,
+              "report_ids": [
+                "rep_7082573fa08f286b9f8e81a6",
+                "rep_ce4767cbce8a5bdba62463ef"
+              ]
+            }
+          ],
+          "unplaced_count": 3434,
+          "unplaced_report_ids": [
+            "rep_625bc319d0e904b0d7dff9c1",
+            "rep_51d286799e006fa486b92bfa"
+          ],
+          "limitations": [
+            "string",
+            "string"
+          ]
+        }
+      }
+order: 1000

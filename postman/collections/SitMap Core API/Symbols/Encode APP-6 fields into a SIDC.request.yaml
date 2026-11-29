@@ -1,0 +1,42 @@
+$kind: http-request
+description: |
+  Encodes affiliation, status, echelon and a function/entity id into a
+  SIDC. Encoding **requires the APP-6 gate to be open**: a produced code is
+  a claim about an agreed edition, so it is refused while the edition is
+  undecided.
+url: "{{baseUrl}}/symbols/encode"
+method: POST
+headers:
+  Content-Type: application/json
+  Accept: application/json
+body:
+  type: json
+  content: |-
+      {
+        "affiliation": "friend",
+        "status": "present",
+        "echelon": "B",
+        "function_id": "1211"
+      }
+auth:
+  type: bearer
+  credentials:
+    token: "{{bearerToken}}"
+settings: {}
+examples: ./.resources/Encode APP-6 fields into a SIDC.resources/examples
+order: 4000
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test('SIDC encode responds 200 (gate was opened by the edition step)', () => {
+        pm.response.to.have.status(200);
+      });
+
+      const body = pm.response.json();
+
+      pm.test('the encoded SIDC echoes the fields that produced it', () => {
+        pm.expect(body.sidc).to.be.a('string').and.not.empty;
+        pm.expect(body.fields.affiliation).to.be.oneOf(['friend', 'hostile', 'neutral', 'unknown']);
+        pm.expect(body.fields.function_id).to.be.a('string');
+      });

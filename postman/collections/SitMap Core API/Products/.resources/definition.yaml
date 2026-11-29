@@ -1,0 +1,11 @@
+$kind: collection
+description: |
+  Intelligence products generated from reviewed reporting. Five summary
+  types (Daily SITREP, Weekly trends, Selected-area assessment, Early-warning
+  bulletin, Intelligence gaps register) plus three dedicated formats
+  (Intelligence assessment report, Incident report, RFI answer), with
+  Markdown and JSON export. A product may carry a stated confidence and the
+  alternatives considered — both human judgements the platform records and
+  never derives. Product approval is explicit, version-bound, and blocked
+  when the underlying evidence has changed.
+order: 6000

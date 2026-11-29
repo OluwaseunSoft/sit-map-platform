@@ -1,0 +1,41 @@
+$kind: http-example
+name: The place.
+request:
+  url: "{{baseUrl}}/places/:placeId"
+  method: GET
+  headers:
+    - key: Authorization
+      value: Bearer <token>
+      description: "Added as a part of security scheme: bearer"
+    - key: Accept
+      value: application/json
+  pathVariables:
+    - key: placeId
+      value: plc_01f1c4d90ab34e21b7c8d9a5
+      disabled: false
+      description: (Required) Identifier of a place in the local directory.
+  body:
+    type: text
+    content: ""
+response:
+  statusCode: 200
+  statusText: OK
+  headers:
+    Content-Type: application/json
+  body:
+    type: json
+    content: |-
+      {
+        "id": "plc_7adbf14f66a7b43ca032b9cf",
+        "name": "string",
+        "aliases": [
+          "string",
+          "string"
+        ],
+        "country": "string",
+        "latitude": -44.43517288193107,
+        "longitude": -32.60091986507177,
+        "precision_m": 4802.267283666879,
+        "region": "string"
+      }
+order: 1000

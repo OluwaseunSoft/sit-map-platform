@@ -1,0 +1,40 @@
+$kind: http-example
+name: No valid session.
+request:
+  url: "{{baseUrl}}/reports/:reportId/approval"
+  method: POST
+  headers:
+    - key: Authorization
+      value: Bearer <token>
+      description: "Added as a part of security scheme: bearer"
+    - key: Accept
+      value: application/json
+  pathVariables:
+    - key: reportId
+      value: rep_01f1c4d90ab34e21b7c8d9e0
+      disabled: false
+      description: (Required) Stable identifier of a report (not a revision).
+  body:
+    type: json
+    content: |-
+      {
+        "note": "string",
+        "location_confirmed": false,
+        "assessment_version": 9672
+      }
+response:
+  statusCode: 401
+  statusText: Unauthorized
+  headers:
+    Content-Type: application/json
+  body:
+    type: json
+    content: |-
+      {
+        "type": "https://sitmap.local/problems/unauthenticated",
+        "title": "Unauthenticated",
+        "status": 401,
+        "code": "unauthenticated",
+        "detail": "A valid session is required."
+      }
+order: 2000

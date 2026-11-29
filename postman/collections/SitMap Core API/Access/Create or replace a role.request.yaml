@@ -1,0 +1,38 @@
+$kind: http-request
+description: ""
+url: "{{baseUrl}}/access/roles/analyst"
+method: PUT
+headers:
+  Content-Type: application/json
+  Accept: application/json
+body:
+  type: json
+  content: |-
+      {
+        "description": "Triage: read reporting and raise RFIs, no approval.",
+        "permissions": [
+          "report.read",
+          "rfi.create",
+          "rfi.read",
+          "collation.run"
+        ]
+      }
+auth:
+  type: bearer
+  credentials:
+    token: "{{adminToken}}"
+settings: {}
+examples: ./.resources/Create or replace a role.resources/examples
+order: 6000
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test('role upsert responds 200', () => {
+        pm.response.to.have.status(200);
+      });
+      const body = pm.response.json();
+      pm.test('a stored role is a named set of permissions', () => {
+        pm.expect(body.name).to.eql('analyst');
+        pm.expect(body.permissions).to.be.an('array').with.length.greaterThan(0);
+      });

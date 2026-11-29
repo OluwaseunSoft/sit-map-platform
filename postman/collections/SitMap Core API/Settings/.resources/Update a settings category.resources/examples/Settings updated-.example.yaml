@@ -1,0 +1,43 @@
+$kind: http-example
+name: Settings updated.
+request:
+  url: "{{baseUrl}}/settings/:category"
+  method: PUT
+  headers:
+    - key: Authorization
+      value: Bearer <token>
+      description: "Added as a part of security scheme: bearer"
+    - key: Accept
+      value: application/json
+  pathVariables:
+    - key: category
+      value: display
+      disabled: false
+      description: (Required) A settings category.
+  body:
+    type: json
+    content: |-
+      {
+        "values": {
+          "key_0": true,
+          "key_1": "string"
+        }
+      }
+response:
+  statusCode: 200
+  statusText: OK
+  headers:
+    X-Audit-Id: string
+    Content-Type: application/json
+  body:
+    type: json
+    content: |-
+      {
+        "category": "ai_policy_visibility",
+        "values": {
+          "key_0": true,
+          "key_1": 3573.1052700430155,
+          "key_2": 125
+        }
+      }
+order: 1000

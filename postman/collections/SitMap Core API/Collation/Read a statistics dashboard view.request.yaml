@@ -1,0 +1,51 @@
+$kind: http-request
+description: |
+  Three views are defined:
+
+  - `evidence_quality` — the distribution of Admiralty source reliability
+    (A–F) and information credibility (1–6) across visible reporting. These
+    are ordinal grades, not probabilities, and agreement between them is
+    not computed.
+  - `period_comparison` — a count of reporting per layer for a period
+    against its equal preceding period. Requires `period_start` and
+    `period_end` query parameters.
+  - `geography` — report counts grouped by place. A report is attributed to
+    a place only when it carries a resolved position; reports with no
+    position are counted separately as `unplaced` rather than dropped, so a
+    map of counts never overstates coverage.
+
+  The shared filter parameters (`layer`, `criticality`, `classification`,
+  `status`, `from`, `to`, `area`) narrow the reporting the view is computed
+  over. The view is computed on request and reflects only reporting visible
+  in the caller's scope, whatever filter is applied.
+url: "{{baseUrl}}/stats/period_comparison?period_start=2026-11-01T00%3A00%3A00Z&period_end=2026-11-30T23%3A59%3A59Z"
+method: GET
+headers:
+  Accept: application/json
+queryParams:
+  period_start: "2026-11-01T00:00:00Z"
+  period_end: "2026-11-30T23:59:59Z"
+auth:
+  type: bearer
+  credentials:
+    token: "{{bearerToken}}"
+settings: {}
+examples: ./.resources/Read a statistics dashboard view.resources/examples
+order: 5000
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test('stats view responds 200 or a typed 422 for a missing period', () => {
+        pm.expect([200, 422]).to.include(pm.response.code);
+      });
+
+      if (pm.response.code === 200) {
+        const body = pm.response.json();
+        pm.test('the view is one of the defined dashboards', () => {
+          pm.expect(body.view).to.be.oneOf(['evidence_quality', 'period_comparison', 'geography']);
+        });
+        pm.test('the view restates the ordinal-grades limitation', () => {
+          pm.expect(body.limitations.join(' ')).to.match(/ordinal and are not probabilities/i);
+        });
+      }

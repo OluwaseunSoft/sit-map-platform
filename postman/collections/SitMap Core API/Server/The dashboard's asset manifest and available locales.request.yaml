@@ -1,0 +1,37 @@
+$kind: http-request
+description: |
+  Returns the static asset origins the owner server publishes (map tiles,
+  style, sprites, Arabic-capable fonts) — each `null` when not configured —
+  and the locales the server can serve a message catalog for. The dashboard
+  UI itself lives outside this repository.
+url: "{{baseUrl}}/presentation/resources"
+method: GET
+headers:
+  Accept: application/json
+auth:
+  type: bearer
+  credentials:
+    token: "{{bearerToken}}"
+settings: {}
+examples: ./.resources/The dashboard's asset manifest and available locales.resources/examples
+order: 2000
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test('presentation resources read with 200', () => {
+        pm.response.to.have.status(200);
+      });
+
+      const body = pm.response.json();
+
+      pm.test('asset origins are published explicitly, null when not configured', () => {
+        ['map_tiles_url', 'map_style_url', 'sprites_url', 'fonts_url'].forEach(k => {
+          pm.expect(body).to.have.property(k);
+          pm.expect(body[k] === null || typeof body[k] === 'string').to.be.true;
+        });
+      });
+
+      pm.test('both dashboard locales are available', () => {
+        pm.expect(body.locales).to.include.members(['en', 'ar']);
+      });

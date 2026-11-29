@@ -1,0 +1,33 @@
+$kind: http-request
+description: |
+  Returns the explicit policy rows (org × classification × role ×
+  destination). An empty result is meaningful: with no matching row, every
+  AI call is denied. Viewing policy requires the ai.policy.read permission.
+url: "{{baseUrl}}/ai/policies"
+method: GET
+headers:
+  Accept: application/json
+auth:
+  type: bearer
+  credentials:
+    token: "{{bearerToken}}"
+settings: {}
+examples: ./.resources/List the AI policy matrix visible to the caller.resources/examples
+order: 2000
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test('policy matrix read with 200', () => {
+        pm.response.to.have.status(200);
+      });
+      const rows = pm.response.json();
+      pm.test('every policy row is explicit (org, classification, role, destination)', () => {
+        pm.expect(rows).to.be.an('array').with.length.greaterThan(0);
+        rows.forEach(r => {
+          pm.expect(r.org_id).to.be.a('string').and.not.empty;
+          pm.expect(r.classification).to.be.a('string').and.not.empty;
+          pm.expect(r.role).to.be.a('string').and.not.empty;
+          pm.expect(r.destination_id).to.be.a('string').and.not.empty;
+        });
+      });

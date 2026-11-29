@@ -1,0 +1,40 @@
+$kind: http-example
+name: No valid session.
+request:
+  url: "{{baseUrl}}/knowledge/documents"
+  method: POST
+  headers:
+    - key: Authorization
+      value: Bearer <token>
+      description: "Added as a part of security scheme: bearer"
+    - key: Accept
+      value: application/json
+  body:
+    type: json
+    content: |-
+      {
+        "title": "string",
+        "classification": "INTERNAL",
+        "layer": "string",
+        "checksum": "string",
+        "media_type": "string",
+        "text": "string",
+        "image_base64": "string",
+        "chunk_size": 9068
+      }
+response:
+  statusCode: 401
+  statusText: Unauthorized
+  headers:
+    Content-Type: application/json
+  body:
+    type: json
+    content: |-
+      {
+        "type": "https://sitmap.local/problems/unauthenticated",
+        "title": "Unauthenticated",
+        "status": 401,
+        "code": "unauthenticated",
+        "detail": "A valid session is required."
+      }
+order: 2000

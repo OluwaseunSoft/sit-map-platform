@@ -1,0 +1,49 @@
+$kind: http-example
+name: Audit entries, newest first.
+request:
+  url: "{{baseUrl}}/audit?action=string&actor=string&limit=124"
+  method: GET
+  headers:
+    - key: Authorization
+      value: Bearer <token>
+      description: "Added as a part of security scheme: bearer"
+    - key: Accept
+      value: application/json
+  queryParams:
+    action: string
+    actor: string
+    limit: "124"
+  body:
+    type: text
+    content: ""
+response:
+  statusCode: 200
+  statusText: OK
+  headers:
+    Content-Type: application/json
+  body:
+    type: json
+    content: |-
+      [
+        {
+          "id": "aud_e85c86b57cab305e9e04899e",
+          "at": "1983-02-19T05:42:02.032Z",
+          "actor": "string",
+          "action": "string",
+          "target": "string",
+          "summary": "string",
+          "outcome": "success",
+          "code": "string"
+        },
+        {
+          "id": "aud_19c09eb03ce14241190f0b7a",
+          "at": "2011-03-22T23:47:59.401Z",
+          "actor": "string",
+          "action": "string",
+          "target": "string",
+          "summary": "string",
+          "outcome": "denied",
+          "code": "string"
+        }
+      ]
+order: 1000

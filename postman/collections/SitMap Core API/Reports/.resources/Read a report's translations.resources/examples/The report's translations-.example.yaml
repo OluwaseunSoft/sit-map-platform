@@ -1,0 +1,51 @@
+$kind: http-example
+name: The report's translations.
+request:
+  url: "{{baseUrl}}/reports/:reportId/translations"
+  method: GET
+  headers:
+    - key: Authorization
+      value: Bearer <token>
+      description: "Added as a part of security scheme: bearer"
+    - key: Accept
+      value: application/json
+  pathVariables:
+    - key: reportId
+      value: rep_01f1c4d90ab34e21b7c8d9e0
+      disabled: false
+      description: (Required) Stable identifier of a report (not a revision).
+  body:
+    type: text
+    content: ""
+response:
+  statusCode: 200
+  statusText: OK
+  headers:
+    Content-Type: application/json
+  body:
+    type: json
+    content: |-
+      {
+        "report_id": "rep_1f083e59ca7a6d87245d84be",
+        "original_language": "ar",
+        "original_text": "string",
+        "translations": [
+          {
+            "language": "ar",
+            "text": "string",
+            "is_translation": false,
+            "source_revision": 4784,
+            "created_at": "1957-03-20T14:39:19.255Z",
+            "translator": "string"
+          },
+          {
+            "language": "en",
+            "text": "string",
+            "is_translation": true,
+            "source_revision": 5211,
+            "created_at": "1949-02-26T03:45:31.907Z",
+            "translator": "string"
+          }
+        ]
+      }
+order: 1000

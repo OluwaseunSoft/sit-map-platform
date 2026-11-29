@@ -1,0 +1,70 @@
+$kind: http-example
+name: RFI answer approved at the requested version.
+request:
+  url: "{{baseUrl}}/rfis/:rfiId/approve"
+  method: POST
+  headers:
+    - key: Authorization
+      value: Bearer <token>
+      description: "Added as a part of security scheme: bearer"
+    - key: Accept
+      value: application/json
+  pathVariables:
+    - key: rfiId
+      value: rfi_01f1c4d90ab34e21b7c8d9a2
+      disabled: false
+      description: (Required) Identifier of a Request For Information.
+  body:
+    type: json
+    content: |-
+      {
+        "version": 8036,
+        "note": "string"
+      }
+response:
+  statusCode: 200
+  statusText: OK
+  headers:
+    X-Audit-Id: string
+    Content-Type: application/json
+  body:
+    type: json
+    content: |-
+      {
+        "id": "rfi_4337086b7ca0e9a6263edad4",
+        "question": "string",
+        "status": "approved",
+        "priority": "routine",
+        "created_at": "1961-02-21T22:06:34.000Z",
+        "due_date": "1963-06-20T14:38:23.122Z",
+        "requested_for": "string",
+        "created_by": "string",
+        "answer": {
+          "version": 9947,
+          "response": "string",
+          "sources": [
+            {
+              "report_id": "rep_a1be00ab422f7aa6bc444b00",
+              "revision": 254,
+              "relationship": "supporting"
+            },
+            {
+              "report_id": "rep_3c72b00c359fb34238869ee6",
+              "revision": 1554,
+              "relationship": "conflicting"
+            }
+          ],
+          "stale": true,
+          "approved": false,
+          "confidence": "low",
+          "gaps": "string",
+          "stale_reasons": [
+            "string",
+            "string"
+          ],
+          "approved_at": "1951-09-15T02:55:16.186Z",
+          "approved_by": "string",
+          "created_at": "1993-04-19T17:07:46.105Z"
+        }
+      }
+order: 1000

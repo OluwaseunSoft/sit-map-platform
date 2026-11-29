@@ -1,0 +1,35 @@
+$kind: http-request
+name: 'Establish an administrator session'
+description: |
+  Establish a session for an administrator principal, so the access and audit
+  surfaces run as a principal that may actually read and change them. The
+  operator session would only ever prove the denial path.
+url: "{{baseUrl}}/auth/session"
+method: POST
+headers:
+  Content-Type: application/json
+  Accept: application/json
+body:
+  type: json
+  content: |-
+    {
+      "username": "usr_admin_dev",
+      "password": "{{password}}"
+    }
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test('administrator session created with 200', () => {
+        pm.response.to.have.status(200);
+      });
+      const body = pm.response.json();
+      pm.test('the administrator carries the access/audit permissions', () => {
+        pm.expect(body.access.permissions).to.include('access.read');
+        pm.expect(body.access.permissions).to.include('access.write');
+        pm.expect(body.access.permissions).to.include('audit.read');
+      });
+      if (body.token) {
+        pm.environment.set('adminToken', body.token);
+      }
+order: 2500

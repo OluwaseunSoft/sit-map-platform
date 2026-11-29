@@ -1,0 +1,34 @@
+# SitMap Core API — systemd unit for the owner's Linux server.
+#
+# Install to /etc/systemd/system/sitmap-api.service, then:
+#   sudo systemctl daemon-reload
+#   sudo systemctl enable --now sitmap-api
+#
+# Configure capability environment variables in /etc/sitmap/api.env (see
+# .env.example). Unset variables simply mean that capability is not_configured.
+
+[Unit]
+Description=SitMap Core API
+Documentation=file:/opt/sitmap/README.md
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=sitmap
+Group=sitmap
+WorkingDirectory=/opt/sitmap
+EnvironmentFile=-/etc/sitmap/api.env
+ExecStart=/usr/bin/node /opt/sitmap/src/server/main.ts
+Restart=on-failure
+RestartSec=3
+
+# The API makes outbound connections to configured services; it needs no
+# inbound privileges beyond the listening port and writes nothing to disk.
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+
+[Install]
+WantedBy=multi-user.target

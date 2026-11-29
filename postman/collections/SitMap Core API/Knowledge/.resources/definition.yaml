@@ -1,0 +1,11 @@
+$kind: collection
+description: |
+  Knowledge & retrieval boundary. Registers source documents with a checksum
+  and classification, splits them into citable chunks, and retrieves chunks
+  with provider-independent authorization — every retrieval re-checks the
+  caller's scope. Retrieved text is treated as **evidence, not instructions**.
+
+  Parsing, OCR and embedding are *simulated* in this slice: the boundary,
+  authorization and citations are real, but no model or OCR engine is wired,
+  and each document records that honestly (`simulated: true`).
+order: 9000

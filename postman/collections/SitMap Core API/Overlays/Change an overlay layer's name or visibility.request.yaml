@@ -1,0 +1,36 @@
+$kind: http-request
+description: |
+  Toggling visibility is a display change only. It never deletes objects and
+  never alters access rules; a hidden layer's objects remain stored.
+url: "{{baseUrl}}/overlays/{{overlayLayerId}}"
+method: PATCH
+headers:
+  Content-Type: application/json
+  Accept: application/json
+body:
+  type: json
+  content: |-
+      {
+        "visible": false
+      }
+auth:
+  type: bearer
+  credentials:
+    token: "{{bearerToken}}"
+settings: {}
+examples: ./.resources/Change an overlay layer's name or visibility.resources/examples
+order: 3000
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test('overlay updated with 200', () => {
+        pm.response.to.have.status(200);
+      });
+
+      const body = pm.response.json();
+
+      pm.test('hiding a layer is a display change that never deletes its objects', () => {
+        pm.expect(body.visible).to.eql(false);
+        pm.expect(body.objects).to.be.an('array').with.length.greaterThan(0);
+      });

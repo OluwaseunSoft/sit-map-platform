@@ -1,0 +1,28 @@
+$kind: http-request
+description: ""
+url: "{{baseUrl}}/rfis?status=approved&priority=routine"
+method: GET
+headers:
+  Accept: application/json
+queryParams:
+  status: approved
+  priority: routine
+auth:
+  type: bearer
+  credentials:
+    token: "{{bearerToken}}"
+settings: {}
+examples: ./.resources/List RFIs visible in the caller's scope.resources/examples
+order: 2000
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test('RFIs listed with 200', () => {
+        pm.response.to.have.status(200);
+      });
+      const body = pm.response.json();
+      pm.test('the list contains the RFI raised earlier', () => {
+        pm.expect(body).to.be.an('array');
+        pm.expect(body.some(r => r.id === pm.environment.get('rfiId'))).to.be.true;
+      });

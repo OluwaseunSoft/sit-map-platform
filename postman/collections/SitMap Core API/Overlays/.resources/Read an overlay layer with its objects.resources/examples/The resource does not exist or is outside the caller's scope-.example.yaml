@@ -1,0 +1,35 @@
+$kind: http-example
+name: The resource does not exist or is outside the caller's scope.
+request:
+  url: "{{baseUrl}}/overlays/:layerId"
+  method: GET
+  headers:
+    - key: Authorization
+      value: Bearer <token>
+      description: "Added as a part of security scheme: bearer"
+    - key: Accept
+      value: application/json
+  pathVariables:
+    - key: layerId
+      value: ovl_01f1c4d90ab34e21b7c8d9a3
+      disabled: false
+      description: (Required) Identifier of an overlay layer.
+  body:
+    type: text
+    content: ""
+response:
+  statusCode: 404
+  statusText: Not Found
+  headers:
+    Content-Type: application/json
+  body:
+    type: json
+    content: |-
+      {
+        "type": "https://sitmap.local/problems/not-found",
+        "title": "Not found",
+        "status": 404,
+        "code": "not_found",
+        "detail": "No report with that identifier is visible in the caller's scope."
+      }
+order: 4000

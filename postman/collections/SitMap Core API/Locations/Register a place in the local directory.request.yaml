@@ -1,0 +1,46 @@
+$kind: http-request
+description: |
+  Adds an entry to the directory. A place name that already exists in the
+  same country is refused, because a duplicate would make every later
+  resolution of that name permanently ambiguous.
+url: "{{baseUrl}}/places"
+method: POST
+headers:
+  Content-Type: application/json
+  Accept: application/json
+body:
+  type: json
+  content: |-
+      {
+        "name": "Ajdabiya",
+        "aliases": [
+          "Ajdabiyah"
+        ],
+        "country": "Libya",
+        "region": "Al Wahat",
+        "latitude": 30.7555,
+        "longitude": 20.2263,
+        "precision_m": 5000
+      }
+auth:
+  type: bearer
+  credentials:
+    token: "{{bearerToken}}"
+settings: {}
+examples: ./.resources/Register a place in the local directory.resources/examples
+order: 4000
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      // 201 on a fresh register, or 409 when re-running against a directory that
+      // already holds the entry. Both are correct; neither is a generic error.
+      pm.test('registering a place is an explicit decision (201 or a typed 409)', () => {
+        pm.expect([201, 409]).to.include(pm.response.code);
+      });
+      if (pm.response.code === 201) {
+        const body = pm.response.json();
+        pm.test('a registered place is addressable by a directory id', () => {
+          pm.expect(body.id).to.match(/^plc_/);
+        });
+      }

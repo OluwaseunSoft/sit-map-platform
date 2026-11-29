@@ -1,0 +1,8 @@
+$kind: collection
+description: |
+  Request For Information workspace. A requester asks a question; an analyst
+  drafts an evidence-linked answer; a reviewer approves a specific version.
+  An answer pins the reports it cites by id and revision, so approval is
+  refused when the underlying evidence has moved. The RFI Answer is one of
+  the three first-class dedicated formats (with Markdown and JSON export).
+order: 12000

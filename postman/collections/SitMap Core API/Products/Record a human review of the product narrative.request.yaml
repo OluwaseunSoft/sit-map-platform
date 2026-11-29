@@ -1,0 +1,68 @@
+$kind: http-request
+description: |
+  Saves analyst corrections, a review note, and — for any product that
+  offers an assessment — the stated confidence and the alternatives
+  considered. Both are human judgements: the platform records them and
+  never derives them. A review is a draft step: it does not approve the
+  product and cannot bypass stale-evidence restrictions.
+url: "{{baseUrl}}/products/{{productId}}/review"
+method: PUT
+headers:
+  Content-Type: application/json
+  Accept: application/json
+body:
+  type: json
+  content: |-
+      {
+        "note": "Reviewed the generated narrative against the original accounts.",
+        "narrative": "Reviewed daily situation summary for the training layer.",
+        "confidence": {
+          "level": "medium",
+          "rationale": "Two accounts agree on the event; neither is independently corroborated."
+        },
+        "alternatives": {
+          "considered": [
+            "The sightings are a single event relayed by two senders.",
+            "The vehicles are a routine local movement misread as anomalous."
+          ],
+          "would_distinguish": "An independent observation from a second sensor or patrol."
+        }
+      }
+auth:
+  type: bearer
+  credentials:
+    token: "{{bearerToken}}"
+settings: {}
+examples: ./.resources/Record a human review of the product narrative.resources/examples
+order: 4000
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test('review recorded with 200', () => {
+        pm.response.to.have.status(200);
+      });
+
+      const body = pm.response.json();
+
+      pm.test('a review moves the draft into review without approving it', () => {
+        pm.expect(body.status).to.eql('in_review');
+        pm.expect(body.approved).to.eql(false);
+      });
+
+      pm.test('the human-corrected narrative replaces the draft text', () => {
+        pm.expect(body.narrative).to.be.a('string').and.not.empty;
+        pm.expect(body.review_note).to.be.a('string').and.not.empty;
+      });
+
+      pm.test('a stated confidence is recorded with its rationale, as a human judgement', () => {
+        pm.expect(body.confidence).to.be.an('object');
+        pm.expect(body.confidence.level).to.be.a('string').and.not.empty;
+        pm.expect(body.confidence.rationale).to.be.a('string').and.not.empty;
+      });
+
+      pm.test('the alternatives considered are recorded, with what would distinguish them', () => {
+        pm.expect(body.alternatives).to.be.an('object');
+        pm.expect(body.alternatives.considered).to.be.an('array').with.length.greaterThan(0);
+        pm.expect(body.alternatives.would_distinguish).to.be.a('string').and.not.empty;
+      });

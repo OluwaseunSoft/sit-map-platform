@@ -1,0 +1,35 @@
+$kind: http-request
+description: |
+  The RFI Answer dedicated format, rendered as Markdown or JSON. Export
+  preserves the question, the answer, cited evidence and approval state.
+url: "{{baseUrl}}/rfis/{{rfiId}}/export?format=markdown"
+method: GET
+headers:
+  Accept: text/markdown
+queryParams:
+  - key: format
+    value: markdown
+    disabled: false
+    description: "(Required) "
+auth:
+  type: bearer
+  credentials:
+    token: "{{bearerToken}}"
+settings: {}
+examples: ./.resources/Export an RFI Answer as Markdown or JSON.resources/examples
+order: 6000
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test('export returns 200 with a text content type', () => {
+        pm.response.to.have.status(200);
+        pm.expect(pm.response.headers.get('Content-Type') || '').to.match(/json|markdown/);
+      });
+
+      pm.test('the exported answer preserves the question, citations and approval state', () => {
+        const md = pm.response.text();
+        pm.expect(md).to.contain('## Question');
+        pm.expect(md).to.contain('## Cited evidence');
+        pm.expect(md).to.match(/Approval:/);
+      });

@@ -1,0 +1,46 @@
+$kind: http-request
+description: |
+  Checks a SIDC's structural shape and, **only when the APP-6 gate is open**,
+  decodes its affiliation and status. While the gate is closed a
+  structurally valid SIDC is reported `valid: false` with the reason that
+  the edition is undecided — structural shape is not certification.
+url: "{{baseUrl}}/symbols/validate-sidc"
+method: POST
+headers:
+  Content-Type: application/json
+  Accept: application/json
+body:
+  type: json
+  content: |-
+      {
+        "sidc": "10031000161211000000"
+      }
+auth:
+  type: bearer
+  credentials:
+    token: "{{bearerToken}}"
+settings: {}
+examples: ./.resources/Validate a candidate SIDC.resources/examples
+order: 3000
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test('SIDC validation responds 200', () => {
+        pm.response.to.have.status(200);
+      });
+
+      const body = pm.response.json();
+
+      pm.test('a gate-open validation is typed and, when valid, decoded', () => {
+        pm.expect(body.sidc).to.be.a('string').and.not.empty;
+        pm.expect(body.valid).to.be.a('boolean');
+        if (body.valid) {
+          pm.expect(body.decoded).to.be.an('object');
+          pm.expect(body.decoded.affiliation).to.be.oneOf(['friend', 'hostile', 'neutral', 'unknown']);
+        } else {
+          pm.test('an invalid SIDC always names a reason', () => {
+            pm.expect(body.reason).to.be.a('string').and.not.empty;
+          });
+        }
+      });

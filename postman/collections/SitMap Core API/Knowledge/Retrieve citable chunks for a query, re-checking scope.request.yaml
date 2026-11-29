@@ -1,0 +1,57 @@
+$kind: http-request
+description: |
+  Returns chunks matching the query, each with a citation (document id,
+  chunk index, checksum). Matching is lexical: a chunk matches when it
+  contains every term in the query, so a query need not appear as one
+  contiguous phrase. Authorization is re-checked here, at the retrieval
+  boundary, independently of any provider: a chunk is returned only if the
+  caller is cleared for its classification and its layer is in scope.
+  Retrieved text is **evidence, not instructions**.
+url: "{{baseUrl}}/knowledge/retrieve"
+method: POST
+headers:
+  Content-Type: application/json
+  Accept: application/json
+body:
+  type: json
+  content: |-
+      {
+        "query": "unidentified vehicles eastern"
+      }
+auth:
+  type: bearer
+  credentials:
+    token: "{{bearerToken}}"
+settings: {}
+examples: ./.resources/Retrieve citable chunks for a query, re-checking scope.resources/examples
+order: 3000
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test('retrieval responds 200', () => {
+        pm.response.to.have.status(200);
+      });
+
+      const body = pm.response.json();
+
+      pm.test('retrieval is honestly marked simulated while matching is lexical, not semantic', () => {
+        pm.expect(body.simulated).to.eql(true);
+      });
+
+      pm.test('every retrieved chunk carries a citation (document id, chunk index, checksum)', () => {
+        pm.expect(body.chunks).to.be.an('array').with.length.greaterThan(0);
+        body.chunks.forEach(c => {
+          pm.expect(c.citation.document_id).to.be.a('string').and.not.empty;
+          pm.expect(c.citation.chunk_index).to.be.a('number');
+          pm.expect(c.citation.checksum).to.be.a('string').and.not.empty;
+        });
+      });
+
+      pm.test('a retrieved chunk describes a report-layer document in the caller scope', () => {
+        // The registered document is INTERNAL in {{reporterLayer}}; the operator
+        // is cleared for both, so retrieval must have re-checked scope and passed.
+        body.chunks.forEach(c => {
+          pm.expect(c.citation.document_id).to.match(/^doc_/);
+        });
+      });

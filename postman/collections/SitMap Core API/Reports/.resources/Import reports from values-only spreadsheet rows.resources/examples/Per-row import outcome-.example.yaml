@@ -1,0 +1,70 @@
+$kind: http-example
+name: Per-row import outcome.
+request:
+  url: "{{baseUrl}}/reports/import-excel"
+  method: POST
+  headers:
+    - key: Authorization
+      value: Bearer <token>
+      description: "Added as a part of security scheme: bearer"
+    - key: Accept
+      value: application/json
+  body:
+    type: json
+    content: |-
+      {
+        "sheet": "string",
+        "dry_run": false,
+        "delimiter": ","
+      }
+response:
+  statusCode: 200
+  statusText: OK
+  headers:
+    X-Audit-Id: string
+    Content-Type: application/json
+  body:
+    type: json
+    content: |-
+      {
+        "dry_run": false,
+        "header": [
+          "string",
+          "string"
+        ],
+        "imported": 2333,
+        "failed": 9733,
+        "rows": [
+          {
+            "row_number": 3827,
+            "outcome": "validated",
+            "report_id": "rep_701cdb7d494b4d60fcfab017",
+            "errors": [
+              {
+                "field": "string",
+                "message": "string"
+              },
+              {
+                "field": "string",
+                "message": "string"
+              }
+            ]
+          },
+          {
+            "row_number": 9720,
+            "outcome": "failed",
+            "report_id": "rep_76f341807650f004937d84f8",
+            "errors": [
+              {
+                "field": "string",
+                "message": "string"
+              },
+              {
+                "field": "string",
+                "message": "string"
+              }
+            ]
+          }
+        ]
+      }
+order: 1000

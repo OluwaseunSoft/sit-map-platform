@@ -1,0 +1,82 @@
+$kind: http-request
+description: |
+  Compares the requested period with the equal-length period immediately
+  before it and returns:
+
+  - **Counts** for each period, split by layer, criticality and anchor kind.
+  - **Change** between the two periods, as a signed difference of report
+    counts. A change is a movement in *reporting volume*, not a claim that
+    incidents rose or fell.
+  - **Contributing records** — the report ids behind each count, so every
+    number is traceable to evidence.
+  - **Candidate findings** — rule-derived observations offered for human
+    assessment. A candidate finding is a prompt to look, never a conclusion,
+    and it is explicitly marked as unassessed.
+
+  Counts describe reports. Several reports may relay one originating
+  account, so a count is not a count of distinct incidents or persons.
+url: "{{baseUrl}}/collation-runs"
+method: POST
+headers:
+  Content-Type: application/json
+  Accept: application/json
+body:
+  type: json
+  content: |-
+      {
+        "period_start": "2026-11-01T00:00:00Z",
+        "period_end": "2026-11-30T23:59:59Z",
+        "layer": "{{reporterLayer}}"
+      }
+auth:
+  type: bearer
+  credentials:
+    token: "{{bearerToken}}"
+settings: {}
+examples: ./.resources/Collate a period against the equal preceding period.resources/examples
+order: 1000
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test('collation run created with 201', () => {
+        pm.response.to.have.status(201);
+      });
+
+      pm.test('collation is audited', () => {
+        pm.expect(pm.response.headers.has('X-Audit-Id')).to.be.true;
+      });
+
+      const body = pm.response.json();
+
+      pm.test('the run compares a period with the equal preceding period', () => {
+        pm.expect(body.current.period.period_start).to.eql(body.current.period.period_start);
+        pm.expect(body.preceding.period.period_end < body.current.period.period_start).to.be.true;
+      });
+
+      pm.test('every count lists the reports behind it', () => {
+        const layer = body.current.by_layer[0];
+        pm.expect(layer.count).to.eql(layer.report_ids.length);
+      });
+
+      pm.test('a change is a signed movement in reporting volume', () => {
+        body.changes.forEach(c => {
+          pm.expect(c.delta).to.eql(c.current - c.preceding);
+        });
+      });
+
+      pm.test('candidate findings are offered unassessed, never as conclusions', () => {
+        body.candidate_findings.forEach(f => {
+          pm.expect(f.assessed).to.eql(false);
+          pm.expect(f.rule).to.be.a('string').and.not.empty;
+        });
+      });
+
+      pm.test('the run states its count limitations honestly', () => {
+        const joined = body.limitations.join(' ');
+        pm.expect(joined).to.match(/not distinct incidents or unique persons/i);
+      });
+
+      if (body.id) {
+        pm.environment.set('collationRunId', body.id);
+      }

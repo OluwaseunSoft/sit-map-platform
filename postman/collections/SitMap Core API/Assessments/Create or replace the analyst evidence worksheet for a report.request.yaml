@@ -1,0 +1,82 @@
+$kind: http-request
+description: |
+  Records the analyst's assessment: confidence level, rationale, alternative
+  explanations, information gaps, the basis for judging reporting-chain
+  independence, and supporting/conflicting source links.
+
+  Saving a worksheet is a *draft*. It is never main-map publication, and it
+  does not overwrite the original account. Referenced sources are pinned by
+  report id **and revision**: if a pinned source later changes, the worksheet
+  becomes stale and cannot be approved until re-saved.
+url: "{{baseUrl}}/reports/{{reportId}}/assessment"
+method: PUT
+headers:
+  Content-Type: application/json
+  Accept: application/json
+body:
+  type: json
+  content: |-
+      {
+        "confidence": "medium",
+        "rationale": "Reporting is consistent with the stated town context; no independent corroboration yet.",
+        "alternatives": "Could be routine logistics movement rather than an incident.",
+        "gaps": "No independent source; exact site unknown.",
+        "independence_basis": "Single reporting chain; sender is the only origin observed.",
+        "sources": [
+          {
+            "report_id": "PLACEHOLDER",
+            "revision": 1,
+            "relationship": "supporting"
+          }
+        ]
+      }
+auth:
+  type: bearer
+  credentials:
+    token: "{{bearerToken}}"
+settings: {}
+examples: ./.resources/Create or replace the analyst evidence worksheet for a report.resources/examples
+order: 1000
+scripts:
+  - type: beforeRequest
+    language: text/javascript
+    code: |-
+      // Pin a reference to the report's own current revision, so the worksheet
+      // models an immutable reference the way production would.
+      const body = JSON.parse(pm.request.body.raw);
+      const rev = Number(pm.environment.get('reportRevision') || '1');
+      if (Array.isArray(body.sources) && body.sources.length > 0) {
+        body.sources = [{
+          report_id: pm.environment.get('reportId'),
+          revision: rev,
+          relationship: 'supporting'
+        }];
+      }
+      pm.request.body.raw = JSON.stringify(body);
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test('worksheet saved with 200', () => {
+        pm.response.to.have.status(200);
+      });
+
+      pm.test('worksheet save is audited', () => {
+        pm.expect(pm.response.headers.has('X-Audit-Id')).to.be.true;
+      });
+
+      const body = pm.response.json();
+
+      pm.test('worksheet is a draft, not approved, and not stale on save', () => {
+        pm.expect(body.approved).to.eql(false);
+        pm.expect(body.stale).to.eql(false);
+        pm.expect(body.version).to.be.greaterThan(0);
+      });
+
+      pm.test('worksheet records a human confidence basis', () => {
+        pm.expect(body.confidence).to.be.oneOf(['low', 'medium', 'high']);
+        pm.expect(body.rationale).to.be.a('string').and.not.empty;
+      });
+
+      if (body.version) {
+        pm.environment.set('assessmentVersion', String(body.version));
+      }

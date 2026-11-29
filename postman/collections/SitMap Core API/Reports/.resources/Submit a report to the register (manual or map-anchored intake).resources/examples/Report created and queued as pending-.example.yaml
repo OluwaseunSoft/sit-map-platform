@@ -1,0 +1,111 @@
+$kind: http-example
+name: Report created and queued as pending.
+request:
+  url: "{{baseUrl}}/reports"
+  method: POST
+  headers:
+    - key: Authorization
+      value: Bearer <token>
+      description: "Added as a part of security scheme: bearer"
+    - key: Accept
+      value: application/json
+  body:
+    type: json
+    content: |-
+      {
+        "provenance": {
+          "source_category": "document_image",
+          "original_text": "string",
+          "sender": "string",
+          "event_time": "1993-12-24T07:05:48.627Z",
+          "receipt_time": "1986-03-04T21:34:05.465Z",
+          "system_ref": "string",
+          "document_ref": "string"
+        },
+        "handling": {
+          "layer": "string",
+          "criticality": "immediate",
+          "classification": "INTERNAL",
+          "reliability": "C",
+          "credibility": "5"
+        },
+        "location": {
+          "kind": "town",
+          "latitude": -61.996327713131905,
+          "longitude": 93.92643556930125,
+          "place_name": "string",
+          "country": "string",
+          "precision_m": 9353,
+          "uncertainty_radius_m": 6496,
+          "basis_note": "string",
+          "place_id": "plc_6544e4d8a083510ff639850a",
+          "accepted_suggestion": true
+        }
+      }
+response:
+  statusCode: 201
+  statusText: Created
+  headers:
+    - key: Location
+      value: https://WmesPWtMEZIeWKohfhGRzENfkHlLZE.mqrnBf+ilthHnaz5g.aJCpOVTGD
+      disabled: false
+      description: URL of the created report.
+    - key: X-Audit-Id
+      value: string
+      disabled: false
+      description: Correlation ID for the audit event emitted by this action.
+    - key: Content-Type
+      value: application/json
+  body:
+    type: json
+    content: |-
+      {
+        "id": "rep_8205d5996df3ad9f04f156a9",
+        "revision": 9192,
+        "status": "in_review",
+        "provenance": {
+          "source_category": "document_image",
+          "original_text": "string",
+          "sender": "string",
+          "event_time": "1991-01-01T22:41:09.062Z",
+          "receipt_time": "2021-11-01T20:49:43.699Z",
+          "system_ref": "string",
+          "document_ref": "string"
+        },
+        "handling": {
+          "layer": "string",
+          "criticality": "immediate",
+          "classification": "PUBLIC",
+          "reliability": "E",
+          "credibility": "2"
+        },
+        "location": {
+          "kind": "unplaced",
+          "latitude": -71.37721845880151,
+          "longitude": 83.44416970387101,
+          "place_name": "string",
+          "country": "string",
+          "precision_m": 3134,
+          "uncertainty_radius_m": 9585,
+          "basis_note": "string",
+          "place_id": "plc_263159a98fcd30552b339125",
+          "accepted_suggestion": false
+        },
+        "created_at": "2019-05-22T22:20:51.995Z",
+        "revisions": [
+          {
+            "revision": 3976,
+            "created_at": "1980-12-27T09:27:23.479Z",
+            "created_by": "usr_01f1c4d90ab34e21b7c8d9e1",
+            "reason": "string"
+          },
+          {
+            "revision": 3290,
+            "created_at": "1970-11-29T14:22:04.255Z",
+            "created_by": "usr_01f1c4d90ab34e21b7c8d9e1",
+            "reason": "string"
+          }
+        ],
+        "assessment_version": 5055
+      }
+order: 1000

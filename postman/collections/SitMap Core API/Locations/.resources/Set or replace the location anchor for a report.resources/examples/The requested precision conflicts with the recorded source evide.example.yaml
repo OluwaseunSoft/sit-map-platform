@@ -1,0 +1,50 @@
+$kind: http-example
+name: The requested precision conflicts with the recorded source evidence.
+request:
+  url: "{{baseUrl}}/reports/:reportId/anchor"
+  method: PUT
+  headers:
+    - key: Authorization
+      value: Bearer <token>
+      description: "Added as a part of security scheme: bearer"
+    - key: Accept
+      value: application/json
+  pathVariables:
+    - key: reportId
+      value: rep_01f1c4d90ab34e21b7c8d9e0
+      disabled: false
+      description: (Required) Stable identifier of a report (not a revision).
+  body:
+    type: json
+    content: |-
+      {
+        "anchor": {
+          "kind": "unplaced",
+          "latitude": -54.9099832540378,
+          "longitude": -26.231338223442435,
+          "place_name": "string",
+          "country": "string",
+          "precision_m": 5403,
+          "uncertainty_radius_m": 7757,
+          "basis_note": "string",
+          "place_id": "plc_b320d34fb12ac4bb88871e35",
+          "accepted_suggestion": false
+        },
+        "basis_note": "string"
+      }
+response:
+  statusCode: 409
+  statusText: Conflict
+  headers:
+    Content-Type: application/json
+  body:
+    type: json
+    content: |-
+      {
+        "type": "https://sitmap.local/problems/precision-conflict",
+        "title": "Precision conflict",
+        "status": 409,
+        "code": "precision_conflict",
+        "detail": "An exact anchor requires source coordinates; the report provides a town name only."
+      }
+order: 5000

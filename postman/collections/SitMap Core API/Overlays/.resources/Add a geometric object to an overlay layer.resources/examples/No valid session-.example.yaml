@@ -1,0 +1,55 @@
+$kind: http-example
+name: No valid session.
+request:
+  url: "{{baseUrl}}/overlays/:layerId/objects"
+  method: POST
+  headers:
+    - key: Authorization
+      value: Bearer <token>
+      description: "Added as a part of security scheme: bearer"
+    - key: Accept
+      value: application/json
+  pathVariables:
+    - key: layerId
+      value: ovl_01f1c4d90ab34e21b7c8d9a3
+      disabled: false
+      description: (Required) Identifier of an overlay layer.
+  body:
+    type: json
+    content: |-
+      {
+        "kind": "symbol",
+        "positions": [
+          {
+            "latitude": -27.708044992759824,
+            "longitude": -62.020728858187795
+          },
+          {
+            "latitude": -63.35154851898551,
+            "longitude": -45.94944172538817
+          }
+        ],
+        "text": "string",
+        "sidc": "string",
+        "affiliation": "hostile",
+        "status": "anticipated",
+        "echelon": "string",
+        "function_id": "14197",
+        "label": "string"
+      }
+response:
+  statusCode: 401
+  statusText: Unauthorized
+  headers:
+    Content-Type: application/json
+  body:
+    type: json
+    content: |-
+      {
+        "type": "https://sitmap.local/problems/unauthenticated",
+        "title": "Unauthenticated",
+        "status": 401,
+        "code": "unauthenticated",
+        "detail": "A valid session is required."
+      }
+order: 2000

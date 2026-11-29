@@ -1,0 +1,33 @@
+$kind: http-example
+name: The exported product.
+request:
+  url: "{{baseUrl}}/products/:productId/export?format=json"
+  method: GET
+  headers:
+    - key: Authorization
+      value: Bearer <token>
+      description: "Added as a part of security scheme: bearer"
+    - key: Accept
+      value: text/markdown
+  queryParams:
+    format: json
+  pathVariables:
+    - key: productId
+      value: prd_01f1c4d90ab34e21b7c8d9a0
+      disabled: false
+      description: (Required) Identifier of an intelligence product.
+  body:
+    type: text
+    content: ""
+response:
+  statusCode: 200
+  statusText: OK
+  headers:
+    Content-Type: application/json
+  body:
+    type: json
+    content: |-
+      {
+        "key_0": 2330.162744037807
+      }
+order: 1000

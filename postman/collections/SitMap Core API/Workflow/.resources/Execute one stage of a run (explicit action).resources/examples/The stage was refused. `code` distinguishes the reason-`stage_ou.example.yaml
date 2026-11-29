@@ -1,0 +1,45 @@
+$kind: http-example
+name: |
+  The stage was refused. `code` distinguishes the reason:
+  `stage_out_of_order` (a prior stage is not complete),
+  `stage_not_retryable` (a permanent failure), or
+  `stale_evidence` (a pinned source changed).
+request:
+  url: "{{baseUrl}}/workflow-runs/:runId/stages/:stageId/run"
+  method: POST
+  headers:
+    - key: Authorization
+      value: Bearer <token>
+      description: "Added as a part of security scheme: bearer"
+    - key: Accept
+      value: application/json
+  pathVariables:
+    - key: runId
+      value: run_01f1c4d90ab34e21b7c8d9f0
+      disabled: false
+      description: (Required) Identifier of a controlled workflow run.
+    - key: stageId
+      value: source_preservation
+      disabled: false
+      description: |
+        (Required) The stage to execute, named by its role in the documented incident
+        workflow.
+  body:
+    type: text
+    content: ""
+response:
+  statusCode: 409
+  statusText: Conflict
+  headers:
+    Content-Type: application/json
+  body:
+    type: json
+    content: |-
+      {
+        "type": "https://sitmap.local/problems/stage-out-of-order",
+        "title": "Stage out of order",
+        "status": 409,
+        "code": "stage_out_of_order",
+        "detail": "Stage 6 requires all earlier stages to be complete first."
+      }
+order: 5000

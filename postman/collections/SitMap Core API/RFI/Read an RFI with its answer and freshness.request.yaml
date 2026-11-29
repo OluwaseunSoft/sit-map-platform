@@ -1,0 +1,26 @@
+$kind: http-request
+description: ""
+url: "{{baseUrl}}/rfis/{{rfiId}}"
+method: GET
+headers:
+  Accept: application/json
+auth:
+  type: bearer
+  credentials:
+    token: "{{bearerToken}}"
+settings: {}
+examples: ./.resources/Read an RFI with its answer and freshness.resources/examples
+order: 3000
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test('RFI read with 200', () => {
+        pm.response.to.have.status(200);
+      });
+      const body = pm.response.json();
+      pm.test('read exposes the answer and its computed freshness', () => {
+        pm.expect(body.id).to.eql(pm.environment.get('rfiId'));
+        pm.expect(body.answer).to.be.an('object');
+        pm.expect(body.answer).to.have.property('stale');
+      });

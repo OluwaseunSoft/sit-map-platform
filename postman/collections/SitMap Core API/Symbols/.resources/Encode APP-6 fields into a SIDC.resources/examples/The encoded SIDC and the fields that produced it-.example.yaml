@@ -1,0 +1,38 @@
+$kind: http-example
+name: The encoded SIDC and the fields that produced it.
+request:
+  url: "{{baseUrl}}/symbols/encode"
+  method: POST
+  headers:
+    - key: Authorization
+      value: Bearer <token>
+      description: "Added as a part of security scheme: bearer"
+    - key: Accept
+      value: application/json
+  body:
+    type: json
+    content: |-
+      {
+        "affiliation": "neutral",
+        "function_id": "9",
+        "status": "planned",
+        "echelon": "s"
+      }
+response:
+  statusCode: 200
+  statusText: OK
+  headers:
+    Content-Type: application/json
+  body:
+    type: json
+    content: |-
+      {
+        "sidc": "string",
+        "fields": {
+          "affiliation": "neutral",
+          "status": "present",
+          "echelon": "string",
+          "function_id": "string"
+        }
+      }
+order: 1000

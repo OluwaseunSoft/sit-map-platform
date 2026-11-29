@@ -1,0 +1,53 @@
+$kind: http-example
+name: Places in the directory.
+request:
+  url: "{{baseUrl}}/places?country=string"
+  method: GET
+  headers:
+    - key: Authorization
+      value: Bearer <token>
+      description: "Added as a part of security scheme: bearer"
+    - key: Accept
+      value: application/json
+  queryParams:
+    country: string
+  body:
+    type: text
+    content: ""
+response:
+  statusCode: 200
+  statusText: OK
+  headers:
+    Content-Type: application/json
+  body:
+    type: json
+    content: |-
+      [
+        {
+          "id": "plc_8deaebd3f5a8b52dab8bf6ba",
+          "name": "string",
+          "aliases": [
+            "string",
+            "string"
+          ],
+          "country": "string",
+          "latitude": -43.93523129168898,
+          "longitude": 9.228797424584627,
+          "precision_m": 4597.928195726126,
+          "region": "string"
+        },
+        {
+          "id": "plc_66a16b1a2d11792027a0d19c",
+          "name": "string",
+          "aliases": [
+            "string",
+            "string"
+          ],
+          "country": "string",
+          "latitude": 75.38525713607669,
+          "longitude": -33.499713856726885,
+          "precision_m": 7576.2694561854005,
+          "region": "string"
+        }
+      ]
+order: 1000

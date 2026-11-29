@@ -1,0 +1,50 @@
+$kind: http-example
+name: The capability report.
+request:
+  url: "{{baseUrl}}/server/capabilities"
+  method: GET
+  headers:
+    - key: Authorization
+      value: Bearer <token>
+      description: "Added as a part of security scheme: bearer"
+    - key: Accept
+      value: application/json
+  body:
+    type: text
+    content: ""
+response:
+  statusCode: 200
+  statusText: OK
+  headers:
+    Content-Type: application/json
+  body:
+    type: json
+    content: |-
+      {
+        "server": {
+          "api_version": "string",
+          "node_version": "string",
+          "uptime_seconds": 9
+        },
+        "capabilities": [
+          {
+            "key": "string",
+            "purpose": "string",
+            "state": "in_memory",
+            "external": true,
+            "detail": "string"
+          },
+          {
+            "key": "string",
+            "purpose": "string",
+            "state": "configured",
+            "external": false,
+            "detail": "string"
+          }
+        ],
+        "notes": [
+          "string",
+          "string"
+        ]
+      }
+order: 1000

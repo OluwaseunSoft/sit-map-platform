@@ -1,0 +1,52 @@
+$kind: http-request
+description: |
+  Explicit, version-bound approval by an authorized reviewer. If the cited
+  evidence has changed since the answer was saved, approval is refused
+  (`409 stale_evidence`) until the answer is saved again against current
+  revisions.
+url: "{{baseUrl}}/rfis/{{rfiId}}/approve"
+method: POST
+headers:
+  Content-Type: application/json
+  Accept: application/json
+body:
+  type: json
+  content: |-
+      {
+        "version": 1,
+        "note": "Answer is supported by the cited report at its stated revision."
+      }
+auth:
+  type: bearer
+  credentials:
+    token: "{{reviewerToken}}"
+settings: {}
+examples: ./.resources/Approve a specific RFI answer version.resources/examples
+order: 5000
+scripts:
+  - type: beforeRequest
+    language: text/javascript
+    code: |-
+      const body = JSON.parse(pm.request.body.raw);
+      body.version = Number(pm.environment.get('rfiAnswerVersion') || body.version || 1);
+      pm.request.body.raw = JSON.stringify(body);
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test('approval is an explicit decision (200 or a typed refusal)', () => {
+        pm.expect([200, 403, 409]).to.include(pm.response.code);
+      });
+
+      if (pm.response.code === 200) {
+        const body = pm.response.json();
+        pm.test('an approved answer is version-bound and carries approval metadata', () => {
+          pm.expect(body.status).to.eql('approved');
+          pm.expect(body.answer.approved).to.eql(true);
+          pm.expect(body.answer.approved_by).to.be.a('string').and.not.empty;
+        });
+      } else {
+        pm.test('a refused approval names a typed reason, never a generic error', () => {
+          const problem = pm.response.json();
+          pm.expect(['permission_denied', 'stale_evidence']).to.include(problem.code);
+        });
+      }

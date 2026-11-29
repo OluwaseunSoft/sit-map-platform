@@ -1,0 +1,47 @@
+$kind: http-request
+description: |
+  Updates settings the caller has permission to change. An attempt to change
+  a field the caller may not write is a typed `403 permission_denied`, not a
+  silent partial update. Changes are audited.
+url: "{{baseUrl}}/settings/display"
+method: PUT
+headers:
+  Content-Type: application/json
+  Accept: application/json
+body:
+  type: json
+  content: |-
+      {
+        "values": {
+          "alignment": "right"
+        }
+      }
+auth:
+  type: bearer
+  credentials:
+    token: "{{bearerToken}}"
+settings: {}
+examples: ./.resources/Update a settings category.resources/examples
+order: 2000
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test('settings update is an explicit decision (200 or a typed refusal)', () => {
+        pm.expect([200, 403, 422]).to.include(pm.response.code);
+      });
+
+      if (pm.response.code === 200) {
+        pm.test('settings update is audited', () => {
+          pm.expect(pm.response.headers.has('X-Audit-Id')).to.be.true;
+        });
+        const body = pm.response.json();
+        pm.test('the written value is reflected in the response', () => {
+          pm.expect(body.values.alignment).to.eql('right');
+        });
+      } else {
+        pm.test('a refused settings change names a typed reason', () => {
+          const problem = pm.response.json();
+          pm.expect(['permission_denied', 'validation_error', 'not_found']).to.include(problem.code);
+        });
+      }

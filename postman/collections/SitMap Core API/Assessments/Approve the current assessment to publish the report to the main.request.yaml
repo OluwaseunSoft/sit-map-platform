@@ -1,0 +1,65 @@
+$kind: http-request
+name: Approve the current assessment to publish the report to the main map
+description: |
+  The publication gate. Requires an authorized reviewer and a current,
+  non-stale assessment with a located anchor. Approval is bound to the
+  assessment version; it never silently converts an approximate anchor
+  into an exact incident site, and it cannot promote a stale worksheet.
+url: "{{baseUrl}}/reports/{{reportId}}/approval"
+method: POST
+headers:
+  Content-Type: application/json
+  Accept: application/json
+body:
+  type: json
+  content: |-
+      {
+        "note": "Reviewed against the original account and town-level location basis.",
+        "location_confirmed": true,
+        "assessment_version": 1
+      }
+auth:
+  type: bearer
+  credentials:
+    token: "{{reviewerToken}}"
+settings: {}
+examples: ./.resources/Approve the current assessment to publish the report to the main.resources/examples
+order: 3000
+scripts:
+  - type: beforeRequest
+    language: text/javascript
+    code: |-
+      const body = JSON.parse(pm.request.body.raw);
+      body.assessment_version = Number(pm.environment.get('assessmentVersion') || body.assessment_version || 1);
+      pm.request.body.raw = JSON.stringify(body);
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test('approval decision is explicit (200 or a typed refusal)', () => {
+        pm.expect([200, 403, 409]).to.include(pm.response.code);
+      });
+
+      if (pm.response.code === 200) {
+        const body = pm.response.json();
+        pm.test('published report is bound to an assessment version', () => {
+          pm.expect(body.status).to.eql('published');
+          pm.expect(body.assessment_version).to.be.a('number');
+        });
+        pm.test('approval does not upgrade an approximate anchor to exact', () => {
+          const location = body.location;
+          pm.expect(location.kind).to.eql('town');
+          // The point of the rule: publication changes status, never geometry.
+          // An anchor is approximate when it keeps a declared precision or an
+          // uncertainty radius; it is never promoted to an exact anchor.
+          pm.expect(location.kind).to.not.eql('exact');
+          const approximate = location.precision_m !== undefined || location.uncertainty_radius_m !== undefined;
+          if (!approximate) {
+            pm.expect(location).to.not.have.property('latitude');
+          }
+        });
+      } else {
+        pm.test('a refused approval names a typed reason, never a generic error', () => {
+          const problem = pm.response.json();
+          pm.expect(['permission_denied', 'classification_denied', 'layer_scope_denied', 'stale_evidence', 'precision_conflict']).to.include(problem.code);
+        });
+      }

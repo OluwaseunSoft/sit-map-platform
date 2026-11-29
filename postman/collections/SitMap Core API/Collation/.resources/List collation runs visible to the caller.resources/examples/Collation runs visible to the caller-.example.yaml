@@ -1,0 +1,357 @@
+$kind: http-example
+name: Collation runs visible to the caller.
+request:
+  url: "{{baseUrl}}/collation-runs"
+  method: GET
+  headers:
+    - key: Authorization
+      value: Bearer <token>
+      description: "Added as a part of security scheme: bearer"
+    - key: Accept
+      value: application/json
+  body:
+    type: text
+    content: ""
+response:
+  statusCode: 200
+  statusText: OK
+  headers:
+    Content-Type: application/json
+  body:
+    type: json
+    content: |-
+      [
+        {
+          "id": "col_578063436febf3d6e6d3d02e",
+          "status": "computed",
+          "current": {
+            "period": {
+              "period_start": "2001-09-12T11:22:11.583Z",
+              "period_end": "1958-09-03T13:43:09.937Z"
+            },
+            "total": 183,
+            "by_layer": [
+              {
+                "key": "string",
+                "count": 748,
+                "report_ids": [
+                  "rep_91b83e3adfec91ac260d0a74",
+                  "rep_1f9230a88549d5fa1dadf429"
+                ]
+              },
+              {
+                "key": "string",
+                "count": 1990,
+                "report_ids": [
+                  "rep_ef75b26c355b7fdd744d0c03",
+                  "rep_3e5563ae91f270796aabaf20"
+                ]
+              }
+            ],
+            "by_criticality": [
+              {
+                "key": "string",
+                "count": 8389,
+                "report_ids": [
+                  "rep_dfb24a860a1c236544f9142b",
+                  "rep_d2ff2eec15f104a571276f75"
+                ]
+              },
+              {
+                "key": "string",
+                "count": 660,
+                "report_ids": [
+                  "rep_3c1ddcecd38d2314c7fd926f",
+                  "rep_2701301f258a0d26e5abdf1b"
+                ]
+              }
+            ],
+            "by_anchor_kind": [
+              {
+                "key": "string",
+                "count": 9702,
+                "report_ids": [
+                  "rep_85ba2e521990f2b0c07d3e2e",
+                  "rep_6f9db5cf7ca8fd50ee95217e"
+                ]
+              },
+              {
+                "key": "string",
+                "count": 6598,
+                "report_ids": [
+                  "rep_a4356ad8efd8a1dafcaa575b",
+                  "rep_19c8d92bcf3ef0615a487750"
+                ]
+              }
+            ]
+          },
+          "preceding": {
+            "period": {
+              "period_start": "1984-06-14T05:21:26.367Z",
+              "period_end": "2008-07-18T22:35:18.360Z"
+            },
+            "total": 9024,
+            "by_layer": [
+              {
+                "key": "string",
+                "count": 3629,
+                "report_ids": [
+                  "rep_69c65f57cd32dad9eb631773",
+                  "rep_20029fbf347a6eaa7fa3b6f3"
+                ]
+              },
+              {
+                "key": "string",
+                "count": 3758,
+                "report_ids": [
+                  "rep_0e72937f17d3d93c60238224",
+                  "rep_bcf568e19851b24f26869618"
+                ]
+              }
+            ],
+            "by_criticality": [
+              {
+                "key": "string",
+                "count": 2369,
+                "report_ids": [
+                  "rep_1bf13a47a345e26748833ae9",
+                  "rep_0186b3df62b15105503384bc"
+                ]
+              },
+              {
+                "key": "string",
+                "count": 8750,
+                "report_ids": [
+                  "rep_5273b6cc3e98982d1a8c1e48",
+                  "rep_6a3c28f85b77f0f968f26f8f"
+                ]
+              }
+            ],
+            "by_anchor_kind": [
+              {
+                "key": "string",
+                "count": 7041,
+                "report_ids": [
+                  "rep_30d34ae2804a61f10e75d120",
+                  "rep_a0e55f12a8f9f01d93b814ee"
+                ]
+              },
+              {
+                "key": "string",
+                "count": 8698,
+                "report_ids": [
+                  "rep_080287689d0433c3a81f7e60",
+                  "rep_425b3b5a31260767cc4c32b5"
+                ]
+              }
+            ]
+          },
+          "changes": [
+            {
+              "key": "string",
+              "current": 772,
+              "preceding": 5633,
+              "delta": 3672
+            },
+            {
+              "key": "string",
+              "current": 8762,
+              "preceding": 7383,
+              "delta": 249
+            }
+          ],
+          "candidate_findings": [
+            {
+              "id": "string",
+              "rule": "string",
+              "statement": "string",
+              "assessed": true,
+              "assessed_by": "string",
+              "assessed_at": "1972-04-04T11:50:48.444Z",
+              "note": "string"
+            },
+            {
+              "id": "string",
+              "rule": "string",
+              "statement": "string",
+              "assessed": false,
+              "assessed_by": "string",
+              "assessed_at": "1984-07-03T11:44:50.365Z",
+              "note": "string"
+            }
+          ],
+          "limitations": [
+            "string",
+            "string"
+          ],
+          "created_at": "2004-02-11T23:16:45.016Z",
+          "layer": "string"
+        },
+        {
+          "id": "col_0d5a65f7a1d796a187420a59",
+          "status": "computed",
+          "current": {
+            "period": {
+              "period_start": "1959-07-21T11:51:07.439Z",
+              "period_end": "1963-12-21T15:32:54.090Z"
+            },
+            "total": 7947,
+            "by_layer": [
+              {
+                "key": "string",
+                "count": 2416,
+                "report_ids": [
+                  "rep_2b0cfc7d8ad953fa0f26a536",
+                  "rep_e6ffecf0a099bab4a1f28e01"
+                ]
+              },
+              {
+                "key": "string",
+                "count": 5297,
+                "report_ids": [
+                  "rep_93af8b8069be1730ea2e2346",
+                  "rep_9cc5ab60e74db594a0b8d20e"
+                ]
+              }
+            ],
+            "by_criticality": [
+              {
+                "key": "string",
+                "count": 9919,
+                "report_ids": [
+                  "rep_f54e964105ed56c07a6bc37e",
+                  "rep_5630323371031e398128cdf1"
+                ]
+              },
+              {
+                "key": "string",
+                "count": 3399,
+                "report_ids": [
+                  "rep_6baff49af59322aa377a2d0c",
+                  "rep_e1460e3c6edcaaa23000b395"
+                ]
+              }
+            ],
+            "by_anchor_kind": [
+              {
+                "key": "string",
+                "count": 1703,
+                "report_ids": [
+                  "rep_001752892cc84a54a5545a4e",
+                  "rep_941d1136474930f295fc1121"
+                ]
+              },
+              {
+                "key": "string",
+                "count": 8749,
+                "report_ids": [
+                  "rep_b4e320839dff10afbd3f958b",
+                  "rep_d73ba3f0d8113ce27c797a74"
+                ]
+              }
+            ]
+          },
+          "preceding": {
+            "period": {
+              "period_start": "2007-10-01T17:21:09.918Z",
+              "period_end": "2021-05-02T09:40:47.199Z"
+            },
+            "total": 8087,
+            "by_layer": [
+              {
+                "key": "string",
+                "count": 455,
+                "report_ids": [
+                  "rep_f2065a9ab65e5de6bec18091",
+                  "rep_bd38c0981f6ef0177ac448a4"
+                ]
+              },
+              {
+                "key": "string",
+                "count": 4657,
+                "report_ids": [
+                  "rep_58cab174a85e750f04ffccd1",
+                  "rep_294ef1657120df034eb1d360"
+                ]
+              }
+            ],
+            "by_criticality": [
+              {
+                "key": "string",
+                "count": 2523,
+                "report_ids": [
+                  "rep_e62706a912432364ed9f34c1",
+                  "rep_da250fef996a52434b6185c1"
+                ]
+              },
+              {
+                "key": "string",
+                "count": 4172,
+                "report_ids": [
+                  "rep_790b16ddac5ef5f132ec1f07",
+                  "rep_65b505d32ac3cd4ca915b3c8"
+                ]
+              }
+            ],
+            "by_anchor_kind": [
+              {
+                "key": "string",
+                "count": 5819,
+                "report_ids": [
+                  "rep_5dbc1528cb2be361abd9a10e",
+                  "rep_a229be95758d186984dc8dfe"
+                ]
+              },
+              {
+                "key": "string",
+                "count": 1248,
+                "report_ids": [
+                  "rep_8d039658c2496af8b7228d63",
+                  "rep_9d0ea8cc4eca33555996ad30"
+                ]
+              }
+            ]
+          },
+          "changes": [
+            {
+              "key": "string",
+              "current": 8016,
+              "preceding": 8930,
+              "delta": 7128
+            },
+            {
+              "key": "string",
+              "current": 2558,
+              "preceding": 3530,
+              "delta": 4917
+            }
+          ],
+          "candidate_findings": [
+            {
+              "id": "string",
+              "rule": "string",
+              "statement": "string",
+              "assessed": true,
+              "assessed_by": "string",
+              "assessed_at": "1963-03-12T11:32:10.834Z",
+              "note": "string"
+            },
+            {
+              "id": "string",
+              "rule": "string",
+              "statement": "string",
+              "assessed": false,
+              "assessed_by": "string",
+              "assessed_at": "2022-03-18T07:58:26.771Z",
+              "note": "string"
+            }
+          ],
+          "limitations": [
+            "string",
+            "string"
+          ],
+          "created_at": "1963-08-06T09:51:23.490Z",
+          "layer": "string"
+        }
+      ]
+order: 1000

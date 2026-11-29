@@ -1,0 +1,115 @@
+$kind: http-example
+name: Overlay layers visible to the caller.
+request:
+  url: "{{baseUrl}}/overlays"
+  method: GET
+  headers:
+    - key: Authorization
+      value: Bearer <token>
+      description: "Added as a part of security scheme: bearer"
+    - key: Accept
+      value: application/json
+  body:
+    type: text
+    content: ""
+response:
+  statusCode: 200
+  statusText: OK
+  headers:
+    Content-Type: application/json
+  body:
+    type: json
+    content: |-
+      [
+        {
+          "id": "ovl_daf7f3d603a44b2d8484891e",
+          "name": "string",
+          "visible": true,
+          "owner": "string",
+          "objects": [
+            {
+              "id": "obj_36003bfa4005a0d20a2c4d64",
+              "kind": "text",
+              "positions": [
+                {
+                  "latitude": -39.701631953939795,
+                  "longitude": 150.67270039580762
+                },
+                {
+                  "latitude": -19.000690835528076,
+                  "longitude": 74.10467457957566
+                }
+              ],
+              "text": "string",
+              "sidc": "string",
+              "label": "string",
+              "created_at": "1953-06-22T21:02:58.953Z"
+            },
+            {
+              "id": "obj_2458525f844145bb600810ae",
+              "kind": "text",
+              "positions": [
+                {
+                  "latitude": 79.27854500245303,
+                  "longitude": 71.10800539143384
+                },
+                {
+                  "latitude": 21.087130098603666,
+                  "longitude": -74.44053458981216
+                }
+              ],
+              "text": "string",
+              "sidc": "string",
+              "label": "string",
+              "created_at": "1973-01-14T01:46:18.659Z"
+            }
+          ],
+          "created_at": "1959-08-07T07:00:05.461Z"
+        },
+        {
+          "id": "ovl_2e9f2f330f4ada7ab5c39d5c",
+          "name": "string",
+          "visible": false,
+          "owner": "string",
+          "objects": [
+            {
+              "id": "obj_347e291c75c57610c40daee4",
+              "kind": "polygon",
+              "positions": [
+                {
+                  "latitude": 4.829813875257969,
+                  "longitude": 63.88074575923383
+                },
+                {
+                  "latitude": 74.67610294930637,
+                  "longitude": 144.85477580688894
+                }
+              ],
+              "text": "string",
+              "sidc": "string",
+              "label": "string",
+              "created_at": "1972-11-04T10:48:09.852Z"
+            },
+            {
+              "id": "obj_12631dde6323f22e250e12aa",
+              "kind": "text",
+              "positions": [
+                {
+                  "latitude": 23.21234077680856,
+                  "longitude": -116.30795443430543
+                },
+                {
+                  "latitude": -72.56145623512566,
+                  "longitude": -89.13691450841725
+                }
+              ],
+              "text": "string",
+              "sidc": "string",
+              "label": "string",
+              "created_at": "1967-05-14T04:57:16.948Z"
+            }
+          ],
+          "created_at": "1985-09-04T07:15:57.045Z"
+        }
+      ]
+order: 1000

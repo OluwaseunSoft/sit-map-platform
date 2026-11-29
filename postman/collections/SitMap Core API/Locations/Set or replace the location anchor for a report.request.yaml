@@ -1,0 +1,66 @@
+$kind: http-request
+description: |
+  Records the report's geographic anchor as `exact`, `town` (approximate,
+  from the local place directory) or `unplaced`. The declared precision and
+  basis are stored verbatim and audited. An approximate town anchor is never
+  silently converted to an exact site, and setting an anchor is not
+  main-map publication.
+url: "{{baseUrl}}/reports/{{reportId}}/anchor"
+method: PUT
+headers:
+  Content-Type: application/json
+  Accept: application/json
+body:
+  type: json
+  content: |-
+      {
+        "anchor": {
+          "kind": "town",
+          "place_name": "Ajdabiya",
+          "country": "Libya",
+          "latitude": 30.7555,
+          "longitude": 20.2263,
+          "precision_m": 5000,
+          "uncertainty_radius_m": 5000
+        },
+        "basis_note": "Town centre accepted from the local directory; a 5 km radius bounds the uncertainty. Exact site remains unknown."
+      }
+auth:
+  type: bearer
+  credentials:
+    token: "{{bearerToken}}"
+settings: {}
+examples: ./.resources/Set or replace the location anchor for a report.resources/examples
+order: 1000
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test('anchor saved with 200', () => {
+        pm.response.to.have.status(200);
+      });
+
+      pm.test('anchor action is audited', () => {
+        pm.expect(pm.response.headers.has('X-Audit-Id')).to.be.true;
+      });
+
+      const body = pm.response.json();
+
+      pm.test('saved anchor keeps its declared kind and precision', () => {
+        pm.expect(body.location.kind).to.eql('town');
+        pm.expect(body.location.precision_m).to.eql(5000);
+      });
+
+      pm.test('saved anchor retains an explicit basis note', () => {
+        pm.expect(body.location.basis_note).to.be.a('string').and.not.empty;
+      });
+
+      pm.test('saving an anchor does not publish the report to the main map', () => {
+        pm.expect(body.status).to.not.eql('published');
+      });
+
+      // Keep the captured revision current so a later worksheet pins the report's
+      // actual latest revision rather than a stale one.
+      if (body.revision) {
+        pm.environment.set('reportRevision', String(body.revision));
+      }

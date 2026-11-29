@@ -1,0 +1,52 @@
+$kind: http-request
+description: |
+  Explicit, version-bound approval by an authorized reviewer. If the
+  underlying evidence has changed since generation, approval is refused
+  (`409 stale_evidence`) until the draft is regenerated and reviewed.
+url: "{{baseUrl}}/products/{{productId}}/approve"
+method: POST
+headers:
+  Content-Type: application/json
+  Accept: application/json
+body:
+  type: json
+  content: |-
+      {
+        "version": 1,
+        "note": "Approved for briefing after review."
+      }
+auth:
+  type: bearer
+  credentials:
+    token: "{{reviewerToken}}"
+settings: {}
+examples: ./.resources/Approve a specific product version.resources/examples
+order: 5000
+scripts:
+  - type: beforeRequest
+    language: text/javascript
+    code: |-
+      const body = JSON.parse(pm.request.body.raw);
+      body.version = Number(pm.environment.get('productVersion') || body.version || 1);
+      pm.request.body.raw = JSON.stringify(body);
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test('approval is an explicit decision (200 or a typed refusal)', () => {
+        pm.expect([200, 403, 409]).to.include(pm.response.code);
+      });
+
+      if (pm.response.code === 200) {
+        const body = pm.response.json();
+        pm.test('an approved product is version-bound and carries approval metadata', () => {
+          pm.expect(body.status).to.eql('approved');
+          pm.expect(body.approved).to.eql(true);
+          pm.expect(body.approved_at).to.be.a('string').and.not.empty;
+          pm.expect(body.approved_by).to.be.a('string').and.not.empty;
+        });
+      } else {
+        pm.test('a refused approval names a typed reason, never a generic error', () => {
+          const problem = pm.response.json();
+          pm.expect(['permission_denied', 'stale_evidence']).to.include(problem.code);
+        });
+      }

@@ -1,0 +1,3 @@
+$kind: collection
+description: Session establishment via the owner's configured identity service.
+order: 1000

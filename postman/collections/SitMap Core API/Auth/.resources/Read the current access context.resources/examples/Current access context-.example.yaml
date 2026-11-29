@@ -1,0 +1,47 @@
+$kind: http-example
+name: Current access context.
+request:
+  url: "{{baseUrl}}/auth/session/me"
+  method: GET
+  headers:
+    - key: Authorization
+      value: Bearer <token>
+      description: "Added as a part of security scheme: bearer"
+    - key: Accept
+      value: application/json
+  body:
+    type: text
+    content: ""
+response:
+  statusCode: 200
+  statusText: OK
+  headers:
+    Content-Type: application/json
+  body:
+    type: json
+    content: |-
+      {
+        "token": "string",
+        "user": {
+          "id": "usr_01f1c4d90ab34e21b7c8d9e1",
+          "display_name": "string",
+          "roles": [
+            "analyst",
+            "viewer"
+          ]
+        },
+        "access": {
+          "org_id": "string",
+          "clearance": "PUBLIC",
+          "allowed_layers": [
+            "string",
+            "string"
+          ],
+          "permissions": [
+            "report.ingest",
+            "report.ingest"
+          ]
+        },
+        "expires_at": "1965-05-13T09:16:39.405Z"
+      }
+order: 1000

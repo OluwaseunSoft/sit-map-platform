@@ -1,0 +1,38 @@
+$kind: http-example
+name: The view rendered as CSV.
+request:
+  url: "{{baseUrl}}/stats/:view/export?period_start=2024-09-20T00:27:38.618Z&period_end=2024-09-20T00:27:38.618Z&layer=string&criticality=routine&classification=RESTRICTED&status=assessed&from=2024-09-20T00:27:38.618Z&to=2024-09-20T00:27:38.618Z&area=string"
+  method: GET
+  headers:
+    - key: Authorization
+      value: Bearer <token>
+      description: "Added as a part of security scheme: bearer"
+    - key: Accept
+      value: text/csv
+  queryParams:
+    period_start: 2024-09-20T00:27:38.618Z
+    period_end: 2024-09-20T00:27:38.618Z
+    layer: string
+    criticality: routine
+    classification: RESTRICTED
+    status: assessed
+    from: 2024-09-20T00:27:38.618Z
+    to: 2024-09-20T00:27:38.618Z
+    area: string
+  pathVariables:
+    - key: view
+      value: evidence_quality
+      disabled: false
+      description: "(Required) "
+  body:
+    type: text
+    content: ""
+response:
+  statusCode: 200
+  statusText: OK
+  headers:
+    Content-Type: text/csv
+  body:
+    type: text
+    content: string
+order: 1000

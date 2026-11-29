@@ -1,0 +1,32 @@
+$kind: http-example
+name: Service is healthy.
+request:
+  url: "{{baseUrl}}/health"
+  method: GET
+  headers:
+    Accept: application/json
+  body:
+    type: text
+    content: ""
+response:
+  statusCode: 200
+  statusText: OK
+  headers:
+    Content-Type: application/json
+  body:
+    type: json
+    content: |-
+      {
+        "status": "ok",
+        "dependencies": [
+          {
+            "name": "ai_gateway",
+            "status": "ok"
+          },
+          {
+            "name": "ai_gateway",
+            "status": "ok"
+          }
+        ]
+      }
+order: 1000

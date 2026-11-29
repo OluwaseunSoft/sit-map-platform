@@ -1,0 +1,34 @@
+$kind: http-request
+name: 'Establish a reviewer session'
+description: |
+  Establish a session for a reviewer principal, so the approval step runs as a
+  principal separate from the one that authored the assessment. This proves the
+  separation-of-duties property rather than assuming it.
+url: "{{baseUrl}}/auth/session"
+method: POST
+headers:
+  Content-Type: application/json
+  Accept: application/json
+body:
+  type: json
+  content: |-
+    {
+      "username": "usr_reviewer_dev",
+      "password": "{{password}}"
+    }
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test('reviewer session created with 200', () => {
+        pm.response.to.have.status(200);
+      });
+      const body = pm.response.json();
+      pm.test('reviewer carries the approval permission', () => {
+        pm.expect(body.access.permissions).to.include('report.approve');
+        pm.expect(body.access.permissions).to.include('product.approve');
+      });
+      if (body.token) {
+        pm.environment.set('reviewerToken', body.token);
+      }
+order: 2000

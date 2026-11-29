@@ -1,0 +1,67 @@
+$kind: http-request
+description: ""
+url: "{{baseUrl}}/access/principals"
+method: POST
+headers:
+  Content-Type: application/json
+  Accept: application/json
+body:
+  type: json
+  content: |-
+      {
+        "id": "usr_analyst_dev",
+        "display_name": "Analyst (Dev)",
+        "roles": [
+          "analyst"
+        ],
+        "clearance": "INTERNAL",
+        "allowed_layers": [
+          "{{reporterLayer}}"
+        ],
+        "permissions": [
+          "report.read",
+          "assessment.write",
+          "collation.run",
+          "rfi.create",
+          "rfi.read",
+          "rfi.answer",
+          "ai.invoke",
+          "ai.policy.read",
+          "overlay.read",
+          "overlay.edit",
+          "knowledge.read",
+          "product.generate",
+          "product.review",
+          "product.export"
+        ]
+      }
+auth:
+  type: bearer
+  credentials:
+    token: "{{adminToken}}"
+settings: {}
+examples: ./.resources/Create a principal.resources/examples
+order: 1000
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      // 201 on a fresh create, or a typed 409 when the principal already exists
+      // from a previous run. Neither is a generic error.
+      pm.test('creating a principal is an explicit decision (201 or a typed 409)', () => {
+        pm.expect([201, 409]).to.include(pm.response.code);
+      });
+      if (pm.response.code === 201) {
+        const body = pm.response.json();
+        pm.test('a created principal view never carries credential material', () => {
+          pm.expect(body.id).to.eql('usr_analyst_dev');
+          pm.expect(body.password).to.eql(undefined);
+          pm.expect(body.access).to.eql(undefined);
+          pm.expect(body.permissions).to.be.an('array');
+        });
+      } else {
+        const problem = pm.response.json();
+        pm.test('the conflict names a typed reason', () => {
+          pm.expect(problem.code).to.eql('conflict');
+        });
+      }

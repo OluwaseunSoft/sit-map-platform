@@ -1,0 +1,51 @@
+$kind: http-example
+name: The request failed validation.
+request:
+  url: "{{baseUrl}}/stats/:view/export?period_start=2024-09-20T00:27:38.618Z&period_end=2024-09-20T00:27:38.618Z&layer=string&criticality=routine&classification=RESTRICTED&status=assessed&from=2024-09-20T00:27:38.618Z&to=2024-09-20T00:27:38.618Z&area=string"
+  method: GET
+  headers:
+    - key: Authorization
+      value: Bearer <token>
+      description: "Added as a part of security scheme: bearer"
+    - key: Accept
+      value: application/json
+  queryParams:
+    period_start: 2024-09-20T00:27:38.618Z
+    period_end: 2024-09-20T00:27:38.618Z
+    layer: string
+    criticality: routine
+    classification: RESTRICTED
+    status: assessed
+    from: 2024-09-20T00:27:38.618Z
+    to: 2024-09-20T00:27:38.618Z
+    area: string
+  pathVariables:
+    - key: view
+      value: evidence_quality
+      disabled: false
+      description: "(Required) "
+  body:
+    type: text
+    content: ""
+response:
+  statusCode: 422
+  statusText: Unprocessable Entity (WebDAV) (RFC 4918)
+  headers:
+    Content-Type: application/json
+  body:
+    type: json
+    content: |-
+      {
+        "type": "https://sitmap.local/problems/validation",
+        "title": "Validation failed",
+        "status": 422,
+        "code": "validation_error",
+        "detail": "One or more fields are invalid.",
+        "errors": [
+          {
+            "field": "source.reliability",
+            "message": "Must be one of A, B, C, D, E, F."
+          }
+        ]
+      }
+order: 5000

@@ -1,0 +1,28 @@
+$kind: http-request
+description: ""
+url: "{{baseUrl}}/overlays/{{overlayLayerId}}"
+method: GET
+headers:
+  Accept: application/json
+auth:
+  type: bearer
+  credentials:
+    token: "{{bearerToken}}"
+settings: {}
+examples: ./.resources/Read an overlay layer with its objects.resources/examples
+order: 4000
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test('overlay read with 200', () => {
+        pm.response.to.have.status(200);
+      });
+
+      const body = pm.response.json();
+
+      pm.test('read returns the hidden layer with its objects intact', () => {
+        pm.expect(body.id).to.eql(pm.environment.get('overlayLayerId'));
+        pm.expect(body.visible).to.eql(false);
+        pm.expect(body.objects).to.be.an('array').with.length.greaterThan(0);
+      });

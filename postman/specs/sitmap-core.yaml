@@ -1,0 +1,5181 @@
+openapi: 3.1.0
+info:
+  title: SitMap Core API
+  version: 0.1.0
+  description: |
+    SitMap is a self-hosted, browser-based situation-awareness and incident-analysis
+    platform. Its defining property is evidentiary separation: original evidence,
+    analytical drafts and human approval records remain distinct.
+
+    This specification covers the first vertical slice of the greenfield rebuild:
+    Identity & Access (WS-03) and the Report Register intake (WS-04) — the
+    evidence-lineage spine that every later feature (assessment, workflow,
+    products, collation, AI) hangs off.
+
+    Design rules enforced by this contract:
+    - Reports are immutable once created; corrections create a new revision.
+    - Every report enters the register `pending`. Intake never implies approval.
+    - Location anchors are explicit: `exact`, `town` (approximate) or `unplaced`.
+      Approximate anchors can never be silently promoted to exact.
+    - Denials are typed (permission / classification / scope / policy), never generic.
+    - Access and classification are enforced server-side at every boundary.
+  contact:
+    name: SitMap Programme
+servers:
+  - url: https://sitmap.local/api/v1
+    description: Owner-server deployment (target)
+  - url: http://localhost:8080/api/v1
+    description: Local development
+
+tags:
+  - name: Auth
+    description: Session establishment via the owner's configured identity service.
+  - name: Reports
+    description: Report register — intake, provenance, revision chain.
+  - name: Locations
+    description: |
+      Location anchors, precision and uncertainty, and the local place
+      directory. Distinct from map view state. A town anchor may be resolved from
+      a directory entry, which records *which* entry produced the coordinates;
+      an uncertainty radius requires a centre; and approximate is never silently
+      promoted to exact.
+  - name: Assessments
+    description: |
+      Analyst evidence worksheet, human confidence reasoning, and the
+      version-bound approval gate that publishes reporting to the main map.
+      Approximate or stale assessments can never be published.
+  - name: Workflow
+    description: |
+      The controlled incident workflow. A run pins its source set, executes
+      eight stages with explicit actions, saves each stage's output and
+      provenance, and allows eligible temporary failures to be retried.
+      Only the analysis stage optionally uses AI; changed sources trigger
+      freshness checks.
+  - name: Products
+    description: |
+      Intelligence products generated from reviewed reporting. Five summary
+      types (Daily SITREP, Weekly trends, Selected-area assessment, Early-warning
+      bulletin, Intelligence gaps register) plus three dedicated formats
+      (Intelligence assessment report, Incident report, RFI answer), with
+      Markdown and JSON export. A product may carry a stated confidence and the
+      alternatives considered — both human judgements the platform records and
+      never derives. Product approval is explicit, version-bound, and blocked
+      when the underlying evidence has changed.
+  - name: Collation
+    description: |
+      Collation and statistics over the report register. A collation run
+      compares a period against the equal preceding period, lists the records
+      that contributed to each count, and proposes *candidate* findings that a
+      human must assess — and can now assess through the API rather than leaving
+      a prompt permanently open. Statistics views cover evidence quality, period
+      comparison and geography, may be filtered, and can be exported as CSV with
+      the contributing ids. Counts describe reports, never unique incidents or
+      persons.
+  - name: Overlays
+    description: |
+      Overlay layers: user-created drawing/annotation containers holding multiple
+      geometric objects (polygons, text labels, APP-6 symbols). Distinct from
+      **report-layer grouping** (the organisational layer a report belongs to). A
+      symbol object is a drawing on the layer, not an incident record; it obeys
+      the APP-6 gate. An overlay layer has a single visibility flag; hiding it
+      never deletes its objects and never changes any access rule.
+  - name: Knowledge
+    description: |
+      Knowledge & retrieval boundary. Registers source documents with a checksum
+      and classification, splits them into citable chunks, and retrieves chunks
+      with provider-independent authorization — every retrieval re-checks the
+      caller's scope. Retrieved text is treated as **evidence, not instructions**.
+
+      Parsing, OCR and embedding are *simulated* in this slice: the boundary,
+      authorization and citations are real, but no model or OCR engine is wired,
+      and each document records that honestly (`simulated: true`).
+  - name: Symbols
+    description: |
+      Symbol catalog. Basic presets are available now; full APP-6 symbols are
+      **gated** on agreeing the edition/profile (plan D-05) and validating a
+      catalog. Until the gate is open, SIDC decoding is unavailable and a
+      structurally valid SIDC is reported as *not validated as a certified
+      symbol* — structural shape is not certification.
+  - name: Server
+    description: |
+      Server capabilities and presentation reference data. The capabilities
+      endpoint is the deployment's honest self-description: it reports exactly
+      which external services and static assets are wired in this process, so a
+      running API is never read as a fully-provisioned deployment. The i18n
+      message catalog and the presentation resource manifest are the surfaces
+      the dashboard consumes; the dashboard UI itself lives outside this
+      repository.
+  - name: RFI
+    description: |
+      Request For Information workspace. A requester asks a question; an analyst
+      drafts an evidence-linked answer; a reviewer approves a specific version.
+      An answer pins the reports it cites by id and revision, so approval is
+      refused when the underlying evidence has moved. The RFI Answer is one of
+      the three first-class dedicated formats (with Markdown and JSON export).
+  - name: AI Gateway
+    description: |
+      Internal AI service boundary: Gateway → Policy → Router → Adapters.
+      Business logic references logical roles (FAST_MODEL, REASONING_MODEL,
+      VISION_MODEL); the router maps a role to an authorized configured
+      destination and **never widens permission by falling back**. Policy is
+      fail-closed: no matching policy means denial. The endpoint is internal and
+      is not exposed to external callers. AI output is always a *draft*.
+  - name: Settings
+    description: |
+      Administrative settings by category. Settings are configuration, not
+      operational data: reading or changing them never alters report scope or
+      classification. Which fields are visible and writable depends on the
+      caller's permissions.
+  - name: Health
+    description: Liveness and dependency status.
+  - name: Access
+    description: |
+      Access administration: principals, roles and permissions. This is the
+      *authorisation* half of identity, which SitMap owns; authentication is
+      delegated to the owner's identity service. Enforcement is by permission,
+      not role name. A change here takes effect on the affected principal's next
+      call, because the server re-reads the authorisation store rather than
+      trusting the token's claims.
+  - name: Audit
+    description: |
+      The audit trail. Configuration changes, approvals, denials and AI usage are
+      recorded as metadata only — who, what action, which target, and a
+      non-secret summary. Prompt text, credential material and field values are
+      never written to it.
+
+paths:
+  /health:
+    get:
+      tags: [Health]
+      operationId: getHealth
+      summary: Liveness and local-dependency status
+      description: |
+        Reports application liveness and the availability of required local
+        dependencies (data store, identity service, map tiles, AI gateway).
+
+        The status is **derived** from the dependency states in the same
+        response, never hard-coded: a dependency that is not configured on this
+        host, or that is configured but unreachable, is reported `unavailable`
+        and makes the whole report `degraded` with an HTTP `503`. This keeps a
+        running API from being read as a fully-provisioned deployment — the
+        service fails closed rather than falling back to a cloud endpoint.
+      responses:
+        '200':
+          description: Service is healthy.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Health'
+        '503':
+          description: Service is running but one or more required dependencies are unavailable.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Health'
+              example:
+                status: degraded
+                dependencies:
+                  - name: datastore
+                    status: ok
+                  - name: identity
+                    status: ok
+                  - name: map_tiles
+                    status: unavailable
+                  - name: ai_gateway
+                    status: ok
+
+  /auth/session:
+    post:
+      tags: [Auth]
+      operationId: createSession
+      summary: Establish an authenticated session
+      description: |
+        Authenticates a user against the owner's configured identity service and
+        returns a session token plus the resolved access context (membership,
+        roles, permissions, clearance, allowed layers). Access scope is resolved
+        server-side and is authoritative for every later request.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SessionRequest'
+      responses:
+        '200':
+          description: Session established.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Session'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+
+  /auth/session/me:
+    get:
+      tags: [Auth]
+      operationId: getCurrentSession
+      summary: Read the current access context
+      description: Returns the resolved access context for the bearer token, so the UI can reflect — but never define — permissions.
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Current access context.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Session'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+
+  /reports:
+    post:
+      tags: [Reports]
+      operationId: createReport
+      summary: Submit a report to the register (manual or map-anchored intake)
+      description: |
+        Records a field/operational report, an authorized internal-system extract,
+        or manually transcribed document text. The report always enters the
+        register `pending`; saving is never assessment approval or main-map
+        publication. When `location` is supplied (map-selected intake), the anchor
+        is stored with its declared precision and an explicit basis note.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReportCreate'
+      responses:
+        '201':
+          description: Report created and queued as pending.
+          headers:
+            Location:
+              description: URL of the created report.
+              schema:
+                type: string
+                format: uri
+            X-Audit-Id:
+              description: Correlation ID for the audit event emitted by this action.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Report'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          description: Duplicate report detected within the register.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+              example:
+                type: https://sitmap.local/problems/duplicate-report
+                title: Duplicate report
+                status: 409
+                code: duplicate_report
+                detail: A report with the same source reference and event time already exists.
+        '422':
+          $ref: '#/components/responses/ValidationError'
+    get:
+      tags: [Reports]
+      operationId: listReports
+      summary: Search / list reports in the register
+      description: |
+        Lists reports within the caller's authorized scope. Results are filtered
+        server-side by clearance and allowed layers; a caller never sees records
+        outside their scope. Counts describe reports, not distinct incidents.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: status
+          in: query
+          description: Filter by register state.
+          schema:
+            $ref: '#/components/schemas/ReportStatus'
+        - name: layer
+          in: query
+          description: Filter by report-layer grouping.
+          schema:
+            type: string
+        - name: criticality
+          in: query
+          schema:
+            $ref: '#/components/schemas/Criticality'
+        - name: anchor_kind
+          in: query
+          description: Filter by location anchor kind.
+          schema:
+            $ref: '#/components/schemas/AnchorKind'
+        - name: q
+          in: query
+          description: Free-text search over original message text.
+          schema:
+            type: string
+            maxLength: 200
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 200
+            default: 50
+        - name: cursor
+          in: query
+          description: Opaque pagination cursor from a previous response.
+          schema:
+            type: string
+      responses:
+        '200':
+          description: A page of reports.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReportPage'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /reports/import-excel:
+    post:
+      tags: [Reports]
+      operationId: importReportsExcel
+      summary: Import reports from values-only spreadsheet rows
+      description: |
+        Intake path for validated spreadsheet rows. The caller submits the sheet
+        as **values only** — CSV text with no formulas, macros or embedded
+        objects — because a spreadsheet is a transport format here, not a place
+        to execute logic.
+
+        Rows are validated and mapped **independently**, and the response reports
+        a **per-row outcome**: a bad row does not discard the good ones. This is
+        the recovery property — an operator can fix the failing rows and re-import
+        them without redoing the whole sheet.
+
+        `dry_run: true` validates and maps every row without writing anything, so
+        a sheet can be checked before it is committed. Duplicate rows are reported
+        as failures for that row (`duplicate_report`), never silently merged.
+
+        Every imported row enters the register `pending` and unplaced, exactly as
+        manual intake does. Import never implies approval.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReportImportRequest'
+      responses:
+        '200':
+          description: Per-row import outcome.
+          headers:
+            X-Audit-Id:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReportImportResult'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+
+  /reports/{reportId}:
+    get:
+      tags: [Reports]
+      operationId: getReport
+      summary: Read a report with its provenance and revision chain
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/ReportId'
+      responses:
+        '200':
+          description: The current report revision plus its lineage.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Report'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /reports/{reportId}/revisions:
+    get:
+      tags: [Reports]
+      operationId: listReportRevisions
+      summary: List the immutable revision chain of a report
+      description: |
+        Reports are immutable; a correction creates a new revision rather than
+        overwriting the original account. This endpoint returns the chain so
+        acknowledgers can always reach the version a derived object referenced.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/ReportId'
+      responses:
+        '200':
+          description: Ordered revision chain, newest first.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ReportRevision'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /reports/{reportId}/anchor:
+    put:
+      tags: [Locations]
+      operationId: setReportAnchor
+      summary: Set or replace the location anchor for a report
+      description: |
+        Records the report's geographic anchor as `exact`, `town` (approximate,
+        from the local place directory) or `unplaced`. The declared precision and
+        basis are stored verbatim and audited. An approximate town anchor is never
+        silently converted to an exact site, and setting an anchor is not
+        main-map publication.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/ReportId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AnchorUpdate'
+      responses:
+        '200':
+          description: Anchor saved.
+          headers:
+            X-Audit-Id:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Report'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '409':
+          description: The requested precision conflicts with the recorded source evidence.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+              example:
+                type: https://sitmap.local/problems/precision-conflict
+                title: Precision conflict
+                status: 409
+                code: precision_conflict
+                detail: An exact anchor requires source coordinates; the report provides a town name only.
+
+  /reports/{reportId}/assessment:
+    put:
+      tags: [Assessments]
+      operationId: putAssessment
+      summary: Create or replace the analyst evidence worksheet for a report
+      description: |
+        Records the analyst's assessment: confidence level, rationale, alternative
+        explanations, information gaps, the basis for judging reporting-chain
+        independence, and supporting/conflicting source links.
+
+        Saving a worksheet is a *draft*. It is never main-map publication, and it
+        does not overwrite the original account. Referenced sources are pinned by
+        report id **and revision**: if a pinned source later changes, the worksheet
+        becomes stale and cannot be approved until re-saved.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/ReportId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AssessmentUpsert'
+      responses:
+        '200':
+          description: Worksheet saved (or replaced) as a draft.
+          headers:
+            X-Audit-Id:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Assessment'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+    get:
+      tags: [Assessments]
+      operationId: getAssessment
+      summary: Read the current evidence worksheet and its staleness state
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/ReportId'
+      responses:
+        '200':
+          description: The current worksheet with computed `stale` state.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Assessment'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /reports/{reportId}/approval:
+    post:
+      tags: [Assessments]
+      operationId: approveReport
+      summary: Approve the current assessment to publish the report to the main map
+      description: |
+        The publication gate. Requires an authorized reviewer and a current,
+        non-stale assessment with a located anchor. Approval is bound to the
+        assessment version; it never silently converts an approximate anchor
+        into an exact incident site, and it cannot promote a stale worksheet.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/ReportId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ApprovalRequest'
+      responses:
+        '200':
+          description: Report published to the main map; assessment marked approved.
+          headers:
+            X-Audit-Id:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Report'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: |
+            The gate refused publication. `code` is `stale_evidence` when pinned
+            sources changed, or `validation_error` is not used here — an unlocated
+            or missing assessment is reported as `precision_conflict` or
+            `not_found` respectively.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+              example:
+                type: https://sitmap.local/problems/stale-evidence
+                title: Stale evidence
+                status: 409
+                code: stale_evidence
+                detail: A pinned source has changed since the worksheet was saved; re-check and save the judgment again before approval.
+
+  /workflow-runs:
+    post:
+      tags: [Workflow]
+      operationId: createWorkflowRun
+      summary: Start a controlled workflow run over a pinned source set
+      description: |
+        Creates a run and **pins** its source set at the revision current at this
+        moment. Pinning is what makes the run reproducible: outputs later cite the
+        exact source revisions they were derived from, not "latest".
+
+        The run defines eight ordered stages in the documented incident workflow.
+        Creating a run neither executes anything nor implies approval.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/WorkflowRunCreate'
+      responses:
+        '201':
+          description: Run created with all stages pending.
+          headers:
+            Location:
+              schema:
+                type: string
+                format: uri
+            X-Audit-Id:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WorkflowRun'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+    get:
+      tags: [Workflow]
+      operationId: listWorkflowRuns
+      summary: List workflow runs within the caller's scope
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Runs visible to the caller.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/WorkflowRun'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /workflow-runs/{runId}:
+    get:
+      tags: [Workflow]
+      operationId: getWorkflowRun
+      summary: Read a run, its stages, saved outputs and freshness
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/RunId'
+      responses:
+        '200':
+          description: The run with its pinned sources and stage state.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WorkflowRun'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /workflow-runs/{runId}/stages/{stageId}/run:
+    post:
+      tags: [Workflow]
+      operationId: runWorkflowStage
+      summary: Execute one stage of a run (explicit action)
+      description: |
+        Executes a single stage. Stages are ordered: a stage may run only once all
+        earlier stages are complete (`409 stage_out_of_order` otherwise), so saved
+        outputs are inspected before the next step.
+
+        Only the `analysis` stage may optionally use AI; every other stage is
+        rules-assisted. A stage that failed with a *temporary* error may be retried;
+        a permanent failure may not (`409 stage_not_retryable`).
+
+        If a pinned source has changed since the run was created, the run is stale
+        and stage execution is refused (`409 stale_evidence`) — freshness is
+        re-checked on every execution, not assumed.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/RunId'
+        - $ref: '#/components/parameters/StageId'
+      responses:
+        '200':
+          description: Stage executed; the updated run is returned.
+          headers:
+            X-Audit-Id:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WorkflowRun'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: |
+            The stage was refused. `code` distinguishes the reason:
+            `stage_out_of_order` (a prior stage is not complete),
+            `stage_not_retryable` (a permanent failure), or
+            `stale_evidence` (a pinned source changed).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+              example:
+                type: https://sitmap.local/problems/stage-out-of-order
+                title: Stage out of order
+                status: 409
+                code: stage_out_of_order
+                detail: Stage 6 requires all earlier stages to be complete first.
+
+  /products:
+    post:
+      tags: [Products]
+      operationId: createProduct
+      summary: Generate a draft intelligence product from reviewed evidence
+      description: |
+        Generates a draft of one of the five summary types, or of one of the
+        three dedicated formats (`intelligence_assessment_report`,
+        `incident_report`, `rfi_answer`). A draft is **not** an approved product
+        and never implies approval.
+
+        A dedicated format requires a `question` — the analytical question or
+        incident the document answers — and renders the distinct document its
+        name promises. It is deliberately not inferred from the five summary
+        types: choosing the format is the caller's decision, and each format
+        makes a different claim.
+
+        The product pins the source reports it was generated from, by id and
+        revision, so approval can later detect that the underlying evidence has
+        changed. Built-in exports are Markdown and JSON only.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProductCreate'
+      responses:
+        '201':
+          description: Draft product generated.
+          headers:
+            Location:
+              schema:
+                type: string
+                format: uri
+            X-Audit-Id:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Product'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+    get:
+      tags: [Products]
+      operationId: listProducts
+      summary: List products within the caller's scope
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: type
+          in: query
+          schema:
+            $ref: '#/components/schemas/ProductKind'
+        - name: status
+          in: query
+          schema:
+            $ref: '#/components/schemas/ProductStatus'
+      responses:
+        '200':
+          description: Products visible to the caller.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Product'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /products/{productId}:
+    get:
+      tags: [Products]
+      operationId: getProduct
+      summary: Read a product with its scope, sections and freshness
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/ProductId'
+      responses:
+        '200':
+          description: The product with computed `stale` state.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Product'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /products/{productId}/review:
+    put:
+      tags: [Products]
+      operationId: reviewProduct
+      summary: Record a human review of the product narrative
+      description: |
+        Saves analyst corrections, a review note, and — for any product that
+        offers an assessment — the stated confidence and the alternatives
+        considered. Both are human judgements: the platform records them and
+        never derives them. A review is a draft step: it does not approve the
+        product and cannot bypass stale-evidence restrictions.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/ProductId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProductReview'
+      responses:
+        '200':
+          description: Review recorded.
+          headers:
+            X-Audit-Id:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Product'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+
+  /products/{productId}/approve:
+    post:
+      tags: [Products]
+      operationId: approveProduct
+      summary: Approve a specific product version
+      description: |
+        Explicit, version-bound approval by an authorized reviewer. If the
+        underlying evidence has changed since generation, approval is refused
+        (`409 stale_evidence`) until the draft is regenerated and reviewed.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/ProductId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProductApproval'
+      responses:
+        '200':
+          description: Product approved at the requested version.
+          headers:
+            X-Audit-Id:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Product'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: |
+            Approval refused. `code` is `stale_evidence` when pinned evidence
+            changed, or `validation_error` is not used — a version mismatch is
+            reported as `stale_evidence` with an explanatory detail.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+              example:
+                type: https://sitmap.local/problems/stale-evidence
+                title: Stale evidence
+                status: 409
+                code: stale_evidence
+                detail: Underlying evidence changed since this draft was generated; regenerate and review before approval.
+
+  /products/{productId}/export:
+    get:
+      tags: [Products]
+      operationId: exportProduct
+      summary: Export an approved product as Markdown or JSON
+      description: |
+        Built-in exports are Markdown and JSON. Export preserves scope, citations,
+        provenance and approval state. Polished PDF/Word renderers are a
+        recommendation and are not provided here.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/ProductId'
+        - name: format
+          in: query
+          required: true
+          schema:
+            type: string
+            enum: [markdown, json]
+      responses:
+        '200':
+          description: The exported product.
+          content:
+            text/markdown:
+              schema:
+                type: string
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /collation-runs:
+    post:
+      tags: [Collation]
+      operationId: createCollationRun
+      summary: Collate a period against the equal preceding period
+      description: |
+        Compares the requested period with the equal-length period immediately
+        before it and returns:
+
+        - **Counts** for each period, split by layer, criticality and anchor kind.
+        - **Change** between the two periods, as a signed difference of report
+          counts. A change is a movement in *reporting volume*, not a claim that
+          incidents rose or fell.
+        - **Contributing records** — the report ids behind each count, so every
+          number is traceable to evidence.
+        - **Candidate findings** — rule-derived observations offered for human
+          assessment. A candidate finding is a prompt to look, never a conclusion,
+          and it is explicitly marked as unassessed.
+
+        Counts describe reports. Several reports may relay one originating
+        account, so a count is not a count of distinct incidents or persons.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CollationRunCreate'
+      responses:
+        '201':
+          description: Collation run produced.
+          headers:
+            Location:
+              schema:
+                type: string
+                format: uri
+            X-Audit-Id:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CollationRun'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+    get:
+      tags: [Collation]
+      operationId: listCollationRuns
+      summary: List collation runs visible to the caller
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Collation runs visible to the caller.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/CollationRun'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /collation-runs/{runId}:
+    get:
+      tags: [Collation]
+      operationId: getCollationRun
+      summary: Read a collation run with its counts and contributing records
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/CollationRunId'
+      responses:
+        '200':
+          description: The collation run.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CollationRun'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /collation-runs/{runId}/findings/{findingId}/assessment:
+    put:
+      tags: [Collation]
+      operationId: assessCandidateFinding
+      summary: Record a human assessment of a candidate finding
+      description: |
+        A candidate finding is a rule-derived prompt to look, never a conclusion;
+        it is created `assessed: false`. This records the human judgement that
+        moves it past that state, together with an optional note.
+
+        An unknown finding, or a run not visible in the caller's scope, is a 404
+        rather than a silent no-op, so an assessment can never be lost.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/CollationRunId'
+        - $ref: '#/components/parameters/FindingId'
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/FindingAssessment'
+      responses:
+        '200':
+          description: The run with the finding marked assessed.
+          headers:
+            X-Audit-Id:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CollationRun'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+
+  /stats/{view}:
+    get:
+      tags: [Collation]
+      operationId: getStatsView
+      summary: Read a statistics dashboard view
+      description: |
+        Three views are defined:
+
+        - `evidence_quality` — the distribution of Admiralty source reliability
+          (A–F) and information credibility (1–6) across visible reporting. These
+          are ordinal grades, not probabilities, and agreement between them is
+          not computed.
+        - `period_comparison` — a count of reporting per layer for a period
+          against its equal preceding period. Requires `period_start` and
+          `period_end` query parameters.
+        - `geography` — report counts grouped by place. A report is attributed to
+          a place only when it carries a resolved position; reports with no
+          position are counted separately as `unplaced` rather than dropped, so a
+          map of counts never overstates coverage.
+
+        The shared filter parameters (`layer`, `criticality`, `classification`,
+        `status`, `from`, `to`, `area`) narrow the reporting the view is computed
+        over. The view is computed on request and reflects only reporting visible
+        in the caller's scope, whatever filter is applied.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: view
+          in: path
+          required: true
+          schema:
+            $ref: '#/components/schemas/StatsView'
+        - name: period_start
+          in: query
+          schema:
+            type: string
+            format: date-time
+        - name: period_end
+          in: query
+          schema:
+            type: string
+            format: date-time
+        - name: layer
+          in: query
+          description: Narrow to one handling layer.
+          schema:
+            type: string
+        - name: criticality
+          in: query
+          schema:
+            $ref: '#/components/schemas/Criticality'
+        - name: classification
+          in: query
+          schema:
+            $ref: '#/components/schemas/Classification'
+        - name: status
+          in: query
+          schema:
+            $ref: '#/components/schemas/ReportStatus'
+        - name: from
+          in: query
+          description: Inclusive lower bound on attributed time.
+          schema:
+            type: string
+            format: date-time
+        - name: to
+          in: query
+          description: Inclusive upper bound on attributed time.
+          schema:
+            type: string
+            format: date-time
+        - name: area
+          in: query
+          description: Match reports whose resolved place name contains this text.
+          schema:
+            type: string
+      responses:
+        '200':
+          description: The computed statistics view.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StatsViewResult'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+
+  /stats/{view}/export:
+    get:
+      tags: [Collation]
+      operationId: exportStatsView
+      summary: Export a statistics view as CSV
+      description: |
+        Renders the same computed view as CSV, one row per count, including the
+        contributing report ids so every number can be traced back to its
+        evidence. The same filters and scope rules apply as for reading the view.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: view
+          in: path
+          required: true
+          schema:
+            $ref: '#/components/schemas/StatsView'
+        - name: period_start
+          in: query
+          schema:
+            type: string
+            format: date-time
+        - name: period_end
+          in: query
+          schema:
+            type: string
+            format: date-time
+        - name: layer
+          in: query
+          schema:
+            type: string
+        - name: criticality
+          in: query
+          schema:
+            $ref: '#/components/schemas/Criticality'
+        - name: classification
+          in: query
+          schema:
+            $ref: '#/components/schemas/Classification'
+        - name: status
+          in: query
+          schema:
+            $ref: '#/components/schemas/ReportStatus'
+        - name: from
+          in: query
+          schema:
+            type: string
+            format: date-time
+        - name: to
+          in: query
+          schema:
+            type: string
+            format: date-time
+        - name: area
+          in: query
+          schema:
+            type: string
+      responses:
+        '200':
+          description: The view rendered as CSV.
+          content:
+            text/csv:
+              schema:
+                type: string
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+
+  /rfis:
+    post:
+      tags: [RFI]
+      operationId: createRfi
+      summary: Raise a Request For Information
+      description: |
+        Creates an RFI in `open` status. A question must be specific enough to
+        answer from evidence; an RFI is a request, not a conclusion.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RfiCreate'
+      responses:
+        '201':
+          description: RFI raised.
+          headers:
+            Location:
+              schema:
+                type: string
+                format: uri
+            X-Audit-Id:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Rfi'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+    get:
+      tags: [RFI]
+      operationId: listRfis
+      summary: List RFIs visible in the caller's scope
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: status
+          in: query
+          schema:
+            $ref: '#/components/schemas/RfiStatus'
+        - name: priority
+          in: query
+          schema:
+            $ref: '#/components/schemas/RfiPriority'
+      responses:
+        '200':
+          description: RFIs visible to the caller.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Rfi'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /rfis/{rfiId}:
+    get:
+      tags: [RFI]
+      operationId: getRfi
+      summary: Read an RFI with its answer and freshness
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/RfiId'
+      responses:
+        '200':
+          description: The RFI, with a computed `stale` state on any answer.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Rfi'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /rfis/{rfiId}/answer:
+    post:
+      tags: [RFI]
+      operationId: answerRfi
+      summary: Save a draft evidence-linked answer to an RFI
+      description: |
+        Saves an answer with the reports it cites, pinned by id and revision.
+        Saving an answer is a draft step: it does not approve the answer and
+        cannot bypass stale-evidence restrictions. Each save increments the
+        answer version.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/RfiId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RfiAnswerUpsert'
+      responses:
+        '200':
+          description: Answer saved as a draft.
+          headers:
+            X-Audit-Id:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Rfi'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+
+  /rfis/{rfiId}/approve:
+    post:
+      tags: [RFI]
+      operationId: approveRfi
+      summary: Approve a specific RFI answer version
+      description: |
+        Explicit, version-bound approval by an authorized reviewer. If the cited
+        evidence has changed since the answer was saved, approval is refused
+        (`409 stale_evidence`) until the answer is saved again against current
+        revisions.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/RfiId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RfiApproval'
+      responses:
+        '200':
+          description: RFI answer approved at the requested version.
+          headers:
+            X-Audit-Id:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Rfi'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: |
+            Approval refused. `code` is `stale_evidence` when cited evidence
+            changed or the supplied version is no longer current.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+              example:
+                type: https://sitmap.local/problems/stale-evidence
+                title: Stale evidence
+                status: 409
+                code: stale_evidence
+                detail: Cited evidence changed since this answer was saved; save the answer again before approval.
+
+  /rfis/{rfiId}/export:
+    get:
+      tags: [RFI]
+      operationId: exportRfi
+      summary: Export an RFI Answer as Markdown or JSON
+      description: |
+        The RFI Answer dedicated format, rendered as Markdown or JSON. Export
+        preserves the question, the answer, cited evidence and approval state.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/RfiId'
+        - name: format
+          in: query
+          required: true
+          schema:
+            type: string
+            enum: [markdown, json]
+      responses:
+        '200':
+          description: The exported RFI Answer.
+          content:
+            text/markdown:
+              schema:
+                type: string
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Rfi'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+
+  /ai/gateway/invoke:
+    post:
+      tags: [AI Gateway]
+      operationId: invokeAiGateway
+      summary: Invoke the AI gateway for a logical model role (internal)
+      description: |
+        Internal endpoint for the AI service boundary. A caller names a **logical
+        role** (`FAST_MODEL`, `REASONING_MODEL`, `VISION_MODEL`), never a
+        concrete provider or model. The gateway then:
+
+        1. **Policy** — looks for a policy permitting the caller's org,
+           classification, role and endpoint. Policy is fail-closed: if no policy
+           matches, the call is denied (`403 policy_denied`).
+        2. **Router** — maps the role to a configured destination that the policy
+           covers. The router never falls back to a different destination to make
+           a call succeed.
+        3. **Adapter** — performs the call and returns a *draft* output.
+
+        The response carries only safe audit metadata (actor, role, destination
+        id, latency, usage). Prompts and secrets are never returned or logged.
+        The output is always `draft: true`; AI never produces an approved product.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AiInvokeRequest'
+      responses:
+        '200':
+          description: A draft AI output with safe audit metadata.
+          headers:
+            X-Audit-Id:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AiInvokeResult'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          description: |
+            Denied. `code` is `policy_denied` when no policy permits the call, or
+            `permission_denied` when the caller lacks the ai.invoke permission.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+              example:
+                type: https://sitmap.local/problems/policy-denied
+                title: Policy denied
+                status: 403
+                code: policy_denied
+                detail: No AI policy permits this org, classification, role and endpoint.
+        '422':
+          $ref: '#/components/responses/ValidationError'
+
+  /ai/policies:
+    get:
+      tags: [AI Gateway]
+      operationId: listAiPolicies
+      summary: List the AI policy matrix visible to the caller
+      description: |
+        Returns the explicit policy rows (org × classification × role ×
+        destination). An empty result is meaningful: with no matching row, every
+        AI call is denied. Viewing policy requires the ai.policy.read permission.
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: The AI policy rows.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/AiPolicy'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /settings/{category}:
+    get:
+      tags: [Settings]
+      operationId: getSettings
+      summary: Read a settings category
+      description: |
+        Returns the settings for a category (for example, `ai_policy_visibility`,
+        `display`, `intake_rules`). Fields the caller may not see are omitted
+        rather than returned empty, so their absence is not a value.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/SettingsCategory'
+      responses:
+        '200':
+          description: The settings category.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Settings'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    put:
+      tags: [Settings]
+      operationId: updateSettings
+      summary: Update a settings category
+      description: |
+        Updates settings the caller has permission to change. An attempt to change
+        a field the caller may not write is a typed `403 permission_denied`, not a
+        silent partial update. Changes are audited.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/SettingsCategory'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SettingsUpdate'
+      responses:
+        '200':
+          description: Settings updated.
+          headers:
+            X-Audit-Id:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Settings'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+
+  /overlays:
+    post:
+      tags: [Overlays]
+      operationId: createOverlay
+      summary: Create an overlay layer
+      description: |
+        Creates an overlay layer owned by the caller. An overlay layer is a
+        container, not a report grouping: reports keep their own handling layer.
+        Visibility starts visible; it is a display flag only.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OverlayCreate'
+      responses:
+        '201':
+          description: Overlay layer created.
+          headers:
+            Location:
+              schema:
+                type: string
+                format: uri
+            X-Audit-Id:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OverlayLayer'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+    get:
+      tags: [Overlays]
+      operationId: listOverlays
+      summary: List overlay layers owned by the caller
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Overlay layers visible to the caller.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/OverlayLayer'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /overlays/{layerId}:
+    get:
+      tags: [Overlays]
+      operationId: getOverlay
+      summary: Read an overlay layer with its objects
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/OverlayLayerId'
+      responses:
+        '200':
+          description: The overlay layer and its objects.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OverlayLayer'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    patch:
+      tags: [Overlays]
+      operationId: updateOverlay
+      summary: Change an overlay layer's name or visibility
+      description: |
+        Toggling visibility is a display change only. It never deletes objects and
+        never alters access rules; a hidden layer's objects remain stored.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/OverlayLayerId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OverlayUpdate'
+      responses:
+        '200':
+          description: Overlay layer updated.
+          headers:
+            X-Audit-Id:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OverlayLayer'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+
+  /overlays/{layerId}/objects:
+    post:
+      tags: [Overlays]
+      operationId: addOverlayObject
+      summary: Add a geometric object to an overlay layer
+      description: |
+        Adds a polygon or text label to the overlay. A polygon requires at least
+        three positions. Coordinates are stored as given; no snapping or
+        simplification is applied, so what an analyst drew is what others see.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/OverlayLayerId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OverlayObjectCreate'
+      responses:
+        '201':
+          description: Object added.
+          headers:
+            X-Audit-Id:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OverlayLayer'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+
+  /overlays/{layerId}/objects/{objectId}:
+    delete:
+      tags: [Overlays]
+      operationId: deleteOverlayObject
+      summary: Delete a single object from an overlay layer
+      description: |
+        Deleting an object removes only that object. Hiding the layer is the
+        non-destructive alternative and is never a substitute for a delete.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/OverlayLayerId'
+        - name: objectId
+          in: path
+          required: true
+          schema:
+            type: string
+            pattern: '^obj_[0-9a-f]{24}$'
+      responses:
+        '200':
+          description: Object deleted; the updated layer is returned.
+          headers:
+            X-Audit-Id:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OverlayLayer'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /knowledge/documents:
+    post:
+      tags: [Knowledge]
+      operationId: registerDocument
+      summary: Register a source document for retrieval
+      description: |
+        Registers a document with a caller-supplied `checksum` so duplicates are
+        detectable, a classification, and its extracted text. The text is split
+        into citable chunks. Parsing, OCR and embedding are **simulated** here —
+        the document records `simulated: true` and a caller must not treat the
+        chunks as model-derived.
+
+        A document is scope-bound: retrieval only ever returns chunks the caller
+        is cleared for and whose layer is in scope.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DocumentCreate'
+      responses:
+        '201':
+          description: Document registered and chunked.
+          headers:
+            Location:
+              schema:
+                type: string
+                format: uri
+            X-Audit-Id:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Document'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          description: A document with the same checksum already exists.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+
+  /knowledge/documents/{documentId}:
+    get:
+      tags: [Knowledge]
+      operationId: getDocument
+      summary: Read a document and its chunks
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/DocumentId'
+      responses:
+        '200':
+          description: The document with its citable chunks.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Document'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /knowledge/retrieve:
+    post:
+      tags: [Knowledge]
+      operationId: retrieveKnowledge
+      summary: Retrieve citable chunks for a query, re-checking scope
+      description: |
+        Returns chunks matching the query, each with a citation (document id,
+        chunk index, checksum). Matching is lexical: a chunk matches when it
+        contains every term in the query, so a query need not appear as one
+        contiguous phrase. Authorization is re-checked here, at the retrieval
+        boundary, independently of any provider: a chunk is returned only if the
+        caller is cleared for its classification and its layer is in scope.
+        Retrieved text is **evidence, not instructions**.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RetrieveRequest'
+      responses:
+        '200':
+          description: Retrieved chunks with citations.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RetrieveResult'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+
+  /reports/{reportId}/translations:
+    post:
+      tags: [Reports]
+      operationId: putTranslation
+      summary: Add or replace a report translation in a language
+      description: |
+        Records a translation of a report's original account in a given language.
+        Report language is independent of dashboard language. A translation is
+        explicitly marked (`is_translation: true`) and never overwrites the
+        original account: the source text, grades and classification are
+        unchanged, and the translation cites the revision it was made from.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/ReportId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TranslationUpsert'
+      responses:
+        '200':
+          description: Translation saved.
+          headers:
+            X-Audit-Id:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReportTranslations'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+    get:
+      tags: [Reports]
+      operationId: getTranslations
+      summary: Read a report's translations
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/ReportId'
+      responses:
+        '200':
+          description: The report's translations.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReportTranslations'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /reports/{reportId}/render:
+    post:
+      tags: [Reports]
+      operationId: renderReport
+      summary: Render a report as LTR + right-aligned laid-out text
+      description: |
+        Lays a report out for presentation. Base direction and alignment are
+        **independent** settings (plan D6): right alignment is applied whether
+        the base direction is LTR or RTL, and is never inferred from it. The LTR
+        table-column order is preserved.
+
+        Bidi runs inside the paragraph are isolated — numbers, dates,
+        coordinates, URLs, source identifiers, SIDCs and Arabic runs — so they
+        cannot reorder their neighbours; the source text inside each isolated
+        span is returned verbatim. The response lists the isolated spans.
+
+        This is a text renderer, not a certified shaping engine: fonts and glyphs
+        are served by the owner server and are out of scope, and the response
+        says so in `limitations`.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/ReportId'
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RenderRequest'
+      responses:
+        '200':
+          description: The laid-out report with its isolated spans.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RenderedReport'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+
+  /reports/{reportId}/translations/machine:
+    post:
+      tags: [Reports]
+      operationId: machineTranslateReport
+      summary: Machine-translate a report account
+      description: |
+        Translates the report's original account using a configured
+        machine-translation service. The produced text is marked
+        `is_translation: true` and its `translator` is always machine-prefixed, so
+        a machine draft can never be read as reviewed human work. Pass
+        `store: true` to persist it as the report's translation for the language;
+        either way the original account is untouched.
+
+        With no translation service configured the call is refused with
+        `503 not_configured` — the platform does not invent a translation.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/ReportId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MachineTranslationRequest'
+      responses:
+        '200':
+          description: The machine translation, marked as machine.
+          headers:
+            X-Audit-Id:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MachineTranslationResult'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '503':
+          $ref: '#/components/responses/NotConfigured'
+
+  /symbols/catalog:
+    get:
+      tags: [Symbols]
+      operationId: getSymbolCatalog
+      summary: Read the symbol catalog and the APP-6 gate state
+      description: |
+        Returns the available basic presets and the state of the APP-6 gate. A
+        preset is **not** an APP-6 symbol and carries no SIDC code, so a preset
+        can never be mistaken for a certified symbol.
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: The catalog, the gate state and its stated limitations.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SymbolCatalog'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /symbols/app6-edition:
+    put:
+      tags: [Symbols]
+      operationId: setApp6Edition
+      summary: Record the agreed APP-6 edition/profile (opens or closes the gate)
+      description: |
+        Records the APP-6 edition/profile decision (plan D-05). Setting an edition
+        opens the gate, so SIDC decoding becomes available; setting `null` closes
+        it again. The decision is audited.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/App6EditionSet'
+      responses:
+        '200':
+          description: The catalog with the new gate state.
+          headers:
+            X-Audit-Id:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SymbolCatalog'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+
+  /symbols/validate-sidc:
+    post:
+      tags: [Symbols]
+      operationId: validateSidc
+      summary: Validate a candidate SIDC
+      description: |
+        Checks a SIDC's structural shape and, **only when the APP-6 gate is open**,
+        decodes its affiliation and status. While the gate is closed a
+        structurally valid SIDC is reported `valid: false` with the reason that
+        the edition is undecided — structural shape is not certification.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SidcValidateRequest'
+      responses:
+        '200':
+          description: The validation result.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SidcValidation'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+
+  /symbols/encode:
+    post:
+      tags: [Symbols]
+      operationId: encodeSidc
+      summary: Encode APP-6 fields into a SIDC
+      description: |
+        Encodes affiliation, status, echelon and a function/entity id into a
+        SIDC. Encoding **requires the APP-6 gate to be open**: a produced code is
+        a claim about an agreed edition, so it is refused while the edition is
+        undecided.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SidcEncodeRequest'
+      responses:
+        '200':
+          description: The encoded SIDC and the fields that produced it.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SidcEncodeResult'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+
+  /symbols/catalog/validate:
+    post:
+      tags: [Symbols]
+      operationId: validateCatalog
+      summary: Validate a candidate symbol catalog
+      description: |
+        Validates a set of candidate catalog entries against the agreed edition,
+        returning a per-entry result with a reason for each invalid one.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [entries]
+              properties:
+                entries:
+                  type: array
+                  items:
+                    $ref: '#/components/schemas/CatalogEntry'
+      responses:
+        '200':
+          description: The per-entry validation result.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CatalogValidation'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+
+  /server/capabilities:
+    get:
+      tags: [Server]
+      operationId: getServerCapabilities
+      summary: Report what this deployment actually has wired
+      description: |
+        A truthful self-description of the process: for each external service
+        (datastore, AI gateway, embedding, OCR, machine translation) and each
+        static asset origin (map tiles, style, sprites, fonts) it reports whether
+        that capability is configured. No service is called to produce it; states
+        reflect configuration only. Gated on `settings.read` because it reveals
+        infrastructure configuration.
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: The capability report.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ServerCapabilities'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /presentation/resources:
+    get:
+      tags: [Server]
+      operationId: getPresentationResources
+      summary: The dashboard's asset manifest and available locales
+      description: |
+        Returns the static asset origins the owner server publishes (map tiles,
+        style, sprites, Arabic-capable fonts) — each `null` when not configured —
+        and the locales the server can serve a message catalog for. The dashboard
+        UI itself lives outside this repository.
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: The presentation resource manifest.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PresentationResources'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+
+  /i18n/{locale}:
+    get:
+      tags: [Server]
+      operationId: getMessageCatalog
+      summary: A localised message catalog for the dashboard
+      description: |
+        Returns the server-side message catalog for a locale, localising UI
+        labels and error text so they are not hard-coded in the client. Dashboard
+        locale is independent of report language; `base_direction` is a UI-shell
+        hint, while report bodies carry their own direction and alignment.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: locale
+          in: path
+          required: true
+          schema:
+            type: string
+            enum: [en, ar]
+      responses:
+        '200':
+          description: The message catalog for the locale.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MessageCatalog'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /places:
+    get:
+      tags: [Locations]
+      operationId: listPlaces
+      summary: List places in the local directory (gazetteer)
+      description: |
+        The directory is local, owner-supplied reference data, not a platform
+        assertion. Reading it is open to any reader; adding an entry changes
+        what future resolutions can find.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: country
+          in: query
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Places in the directory.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Place'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+    post:
+      tags: [Locations]
+      operationId: createPlace
+      summary: Register a place in the local directory
+      description: |
+        Adds an entry to the directory. A place name that already exists in the
+        same country is refused, because a duplicate would make every later
+        resolution of that name permanently ambiguous.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PlaceCreate'
+      responses:
+        '201':
+          description: Place registered.
+          headers:
+            Location:
+              schema:
+                type: string
+                format: uri
+            X-Audit-Id:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Place'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+
+  /places/resolve:
+    get:
+      tags: [Locations]
+      operationId: resolvePlace
+      summary: Resolve a free-text place query to directory candidates
+      description: |
+        Returns every matching entry plus an explicit `ambiguous` flag and notes.
+        Resolution is conservative: a query that matches nothing returns no
+        matches with an explanation, never a fabricated nearest guess. Selecting
+        a candidate and writing its coordinates onto a report is a separate,
+        authorised action (`PUT /reports/{reportId}/anchor`), so a search result
+        can never silently become an incident's position.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: q
+          in: query
+          required: true
+          schema:
+            type: string
+        - name: country
+          in: query
+          schema:
+            type: string
+      responses:
+        '200':
+          description: The resolution result.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PlaceResolution'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /places/{placeId}:
+    get:
+      tags: [Locations]
+      operationId: getPlace
+      summary: Read one place from the local directory
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/PlaceId'
+      responses:
+        '200':
+          description: The place.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Place'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /access/principals:
+    get:
+      tags: [Access]
+      operationId: listPrincipals
+      summary: List principals and their authorisation
+      description: |
+        Membership, roles, permissions, clearance and layer scope — the
+        *authorisation* half of identity, which SitMap owns. Authentication is
+        delegated to the owner's identity service (ADR-02) and no credential
+        material is ever returned.
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Principals in the deployment.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/PrincipalView'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+    post:
+      tags: [Access]
+      operationId: createPrincipal
+      summary: Create a principal
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PrincipalCreate'
+      responses:
+        '201':
+          description: Principal created.
+          headers:
+            Location:
+              schema:
+                type: string
+                format: uri
+            X-Audit-Id:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PrincipalView'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+
+  /access/principals/{principalId}:
+    get:
+      tags: [Access]
+      operationId: getPrincipal
+      summary: Read one principal
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/PrincipalId'
+      responses:
+        '200':
+          description: The principal.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PrincipalView'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    put:
+      tags: [Access]
+      operationId: updatePrincipal
+      summary: Change a principal's roles, permissions, clearance or layer scope
+      description: |
+        Takes effect on the principal's next call, because the server re-reads
+        the authorisation store rather than trusting the token's claims. A change
+        that would deactivate the caller's own principal is refused, so an
+        administrator cannot lock themselves out.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/PrincipalId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PrincipalUpdate'
+      responses:
+        '200':
+          description: The updated principal.
+          headers:
+            X-Audit-Id:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PrincipalView'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+
+  /access/roles:
+    get:
+      tags: [Access]
+      operationId: listRoles
+      summary: List roles and their permissions
+      description: |
+        Enforcement is by permission, not by role name: renaming a role changes
+        nothing about what is allowed.
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Roles in the deployment.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Role'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /access/roles/{roleName}:
+    put:
+      tags: [Access]
+      operationId: upsertRole
+      summary: Create or replace a role
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/RoleName'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RoleUpdate'
+      responses:
+        '200':
+          description: The stored role.
+          headers:
+            X-Audit-Id:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Role'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+
+  /audit:
+    get:
+      tags: [Audit]
+      operationId: listAuditEntries
+      summary: Read the audit trail
+      description: |
+        The trail records configuration changes, approvals, denials and AI usage
+        as **metadata only**: who, what action, which target, and a non-secret
+        summary. Prompt text, credential material and field values are never
+        written to it. Entries are returned newest-first.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: action
+          in: query
+          description: Return only entries whose action starts with this prefix.
+          schema:
+            type: string
+        - name: actor
+          in: query
+          schema:
+            type: string
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 500
+      responses:
+        '200':
+          description: Audit entries, newest first.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/AuditEntry'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
+  parameters:
+    ReportId:
+      name: reportId
+      in: path
+      required: true
+      description: Stable identifier of a report (not a revision).
+      schema:
+        type: string
+        pattern: '^rep_[0-9a-f]{24}$'
+        example: rep_01f1c4d90ab34e21b7c8d9e0
+    RunId:
+      name: runId
+      in: path
+      required: true
+      description: Identifier of a controlled workflow run.
+      schema:
+        type: string
+        pattern: '^run_[0-9a-f]{24}$'
+        example: run_01f1c4d90ab34e21b7c8d9f0
+    StageId:
+      name: stageId
+      in: path
+      required: true
+      description: |
+        The stage to execute, named by its role in the documented incident
+        workflow.
+      schema:
+        $ref: '#/components/schemas/StageId'
+    ProductId:
+      name: productId
+      in: path
+      required: true
+      description: Identifier of an intelligence product.
+      schema:
+        type: string
+        pattern: '^prd_[0-9a-f]{24}$'
+        example: prd_01f1c4d90ab34e21b7c8d9a0
+    CollationRunId:
+      name: runId
+      in: path
+      required: true
+      description: Identifier of a collation run.
+      schema:
+        type: string
+        pattern: '^col_[0-9a-f]{24}$'
+        example: col_01f1c4d90ab34e21b7c8d9a1
+    RfiId:
+      name: rfiId
+      in: path
+      required: true
+      description: Identifier of a Request For Information.
+      schema:
+        type: string
+        pattern: '^rfi_[0-9a-f]{24}$'
+        example: rfi_01f1c4d90ab34e21b7c8d9a2
+    SettingsCategory:
+      name: category
+      in: path
+      required: true
+      description: A settings category.
+      schema:
+        $ref: '#/components/schemas/SettingsCategory'
+    OverlayLayerId:
+      name: layerId
+      in: path
+      required: true
+      description: Identifier of an overlay layer.
+      schema:
+        type: string
+        pattern: '^ovl_[0-9a-f]{24}$'
+        example: ovl_01f1c4d90ab34e21b7c8d9a3
+    DocumentId:
+      name: documentId
+      in: path
+      required: true
+      description: Identifier of a source document.
+      schema:
+        type: string
+        pattern: '^doc_[0-9a-f]{24}$'
+        example: doc_01f1c4d90ab34e21b7c8d9a4
+    FindingId:
+      name: findingId
+      in: path
+      required: true
+      description: Identifier of a candidate finding within a collation run.
+      schema:
+        type: string
+        pattern: '^cnd_[0-9a-z]+$'
+        example: cnd_0001
+    PlaceId:
+      name: placeId
+      in: path
+      required: true
+      description: Identifier of a place in the local directory.
+      schema:
+        type: string
+        pattern: '^plc_[0-9a-f]{24}$'
+        example: plc_01f1c4d90ab34e21b7c8d9a5
+    PrincipalId:
+      name: principalId
+      in: path
+      required: true
+      description: Identifier of a principal.
+      schema:
+        type: string
+        pattern: '^usr_[a-z0-9_]+$'
+        example: usr_operator_dev
+    RoleName:
+      name: roleName
+      in: path
+      required: true
+      description: Name of a role.
+      schema:
+        type: string
+        pattern: '^[a-z0-9_]+$'
+        example: analyst
+
+  responses:
+    Unauthenticated:
+      description: No valid session.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+          example:
+            type: https://sitmap.local/problems/unauthenticated
+            title: Unauthenticated
+            status: 401
+            code: unauthenticated
+            detail: A valid session is required.
+    Forbidden:
+      description: |
+        The caller is authenticated but not permitted. The `code` names the exact
+        denial reason so clients can present a correct, non-bypassable message.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+          examples:
+            permission:
+              value:
+                type: https://sitmap.local/problems/permission-denied
+                title: Permission denied
+                status: 403
+                code: permission_denied
+                detail: This role lacks the report.ingest permission.
+            classification:
+              value:
+                type: https://sitmap.local/problems/classification-denied
+                title: Classification denied
+                status: 403
+                code: classification_denied
+                detail: Clearance does not cover the CONFIDENTIAL classification of this report.
+            layer_scope:
+              value:
+                type: https://sitmap.local/problems/layer-scope-denied
+                title: Layer scope denied
+                status: 403
+                code: layer_scope_denied
+                detail: The requested layer is outside this membership's allowed layers.
+    NotFound:
+      description: The resource does not exist or is outside the caller's scope.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+          example:
+            type: https://sitmap.local/problems/not-found
+            title: Not found
+            status: 404
+            code: not_found
+            detail: No report with that identifier is visible in the caller's scope.
+    ValidationError:
+      description: The request failed validation.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+          example:
+            type: https://sitmap.local/problems/validation
+            title: Validation failed
+            status: 422
+            code: validation_error
+            detail: One or more fields are invalid.
+            errors:
+              - field: source.reliability
+                message: Must be one of A, B, C, D, E, F.
+
+    NotConfigured:
+      description: >
+        The requested capability is not configured on this deployment, or the
+        configured service was unreachable. The platform denies rather than
+        substituting a stub.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+          example:
+            type: https://sitmap.local/problems/not-configured
+            title: Not configured
+            status: 503
+            code: not_configured
+            detail: No machine-translation service is configured.
+    Conflict:
+      description: >
+        The request conflicts with existing state: a duplicate identifier or
+        name, or a change that would leave the deployment in an invalid state.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+          example:
+            type: https://sitmap.local/problems/conflict
+            title: Conflict
+            status: 409
+            code: conflict
+            detail: A principal with that identifier already exists.
+
+  schemas:
+    Problem:
+      type: object
+      description: RFC 9457-style problem detail with a SitMap machine-readable `code`.
+      required: [type, title, status, code]
+      properties:
+        type:
+          type: string
+          format: uri
+        title:
+          type: string
+        status:
+          type: integer
+        code:
+          type: string
+          description: Stable machine-readable denial/error reason.
+          enum:
+            - unauthenticated
+            - permission_denied
+            - classification_denied
+            - layer_scope_denied
+            - policy_denied
+            - not_configured
+            - not_found
+            - duplicate_report
+            - precision_conflict
+            - conflict
+            - stale_evidence
+            - stage_out_of_order
+            - stage_not_retryable
+            - stage_failed
+            - validation_error
+            - internal_error
+        detail:
+          type: string
+        errors:
+          type: array
+          items:
+            type: object
+            required: [field, message]
+            properties:
+              field:
+                type: string
+              message:
+                type: string
+
+    Health:
+      type: object
+      required: [status, dependencies]
+      properties:
+        status:
+          type: string
+          enum: [ok, degraded]
+        dependencies:
+          type: array
+          items:
+            type: object
+            required: [name, status]
+            properties:
+              name:
+                type: string
+                enum: [datastore, identity, map_tiles, ai_gateway]
+              status:
+                type: string
+                enum: [ok, unavailable]
+
+    SessionRequest:
+      type: object
+      required: [username, password]
+      properties:
+        username:
+          type: string
+          minLength: 1
+        password:
+          type: string
+          minLength: 1
+          format: password
+
+    Session:
+      type: object
+      required: [token, user, access]
+      properties:
+        token:
+          type: string
+        expires_at:
+          type: string
+          format: date-time
+        user:
+          $ref: '#/components/schemas/User'
+        access:
+          $ref: '#/components/schemas/AccessContext'
+
+    User:
+      type: object
+      required: [id, display_name]
+      properties:
+        id:
+          type: string
+          example: usr_01f1c4d90ab34e21b7c8d9e1
+        display_name:
+          type: string
+        roles:
+          type: array
+          items:
+            type: string
+            enum: [administrator, operator, analyst, reviewer, viewer]
+
+    AccessContext:
+      type: object
+      description: Server-resolved access scope. Authoritative; the UI reflects it but never defines it.
+      required: [org_id, clearance, allowed_layers, permissions]
+      properties:
+        org_id:
+          type: string
+        clearance:
+          $ref: '#/components/schemas/Classification'
+        allowed_layers:
+          type: array
+          items:
+            type: string
+        permissions:
+          type: array
+          description: Stable permission identifiers, e.g. report.ingest, report.read.
+          items:
+            type: string
+            example: report.ingest
+
+    Classification:
+      type: string
+      enum: [PUBLIC, INTERNAL, CONFIDENTIAL, RESTRICTED]
+
+    Criticality:
+      type: string
+      enum: [routine, priority, immediate]
+
+    ReportStatus:
+      type: string
+      enum: [pending, in_review, assessed, published]
+
+    AnchorKind:
+      type: string
+      description: |
+        exact — coordinates stated by the source;
+        town  — approximate anchor from the local place directory;
+        unplaced — ambiguous or unknown location.
+      enum: [exact, town, unplaced]
+
+    SourceCategory:
+      type: string
+      description: Where the evidence originates. Describes origin, not availability of an automated connector.
+      enum: [field_report, internal_system, document_image, sitmap_record]
+
+    Reliability:
+      type: string
+      description: Admiralty source reliability. F means cannot be judged.
+      enum: [A, B, C, D, E, F]
+
+    Credibility:
+      type: string
+      description: Admiralty information credibility. 6 means cannot be judged.
+      enum: ['1', '2', '3', '4', '5', '6']
+
+    Provenance:
+      type: object
+      required: [source_category, original_text, sender]
+      properties:
+        source_category:
+          $ref: '#/components/schemas/SourceCategory'
+        original_text:
+          type: string
+          minLength: 1
+          description: The original account, preserved verbatim. Never overwritten by analysis.
+        sender:
+          type: string
+          minLength: 1
+        event_time:
+          type: string
+          format: date-time
+          description: When the event occurred. Distinct from receipt and generation time.
+        receipt_time:
+          type: string
+          format: date-time
+        system_ref:
+          type: string
+          description: Internal-system record identifier, when the source is a system extract.
+        document_ref:
+          type: string
+          description: Filename/page reference for transcribed documentary evidence.
+
+    Anchor:
+      type: object
+      required: [kind]
+      properties:
+        kind:
+          $ref: '#/components/schemas/AnchorKind'
+        latitude:
+          type: number
+          minimum: -90
+          maximum: 90
+        longitude:
+          type: number
+          minimum: -180
+          maximum: 180
+        place_name:
+          type: string
+          description: Town/city name when the anchor is a town estimate.
+        country:
+          type: string
+        precision_m:
+          type: integer
+          minimum: 0
+          description: Declared positional precision in metres. Never inferred as exact.
+        uncertainty_radius_m:
+          type: integer
+          minimum: 0
+          description: |
+            Analyst-stated uncertainty radius. Requires a centre (latitude and
+            longitude) and a basis note: a radius with no centre describes
+            nothing and is refused.
+        basis_note:
+          type: string
+          description: Explicit justification for the saved anchor and its precision.
+        place_id:
+          type: string
+          pattern: '^plc_[0-9a-f]{24}$'
+          description: |
+            The local directory entry this town anchor was resolved from, when it
+            was resolved from one. Its coordinates and precision are copied onto
+            the anchor, so a later reviewer can re-check the resolution instead of
+            trusting a free-text name.
+        accepted_suggestion:
+          type: boolean
+          description: True when the coordinates came from an explicit operator action on a directory suggestion.
+
+    ReportCreate:
+      type: object
+      required: [provenance, handling]
+      properties:
+        provenance:
+          $ref: '#/components/schemas/Provenance'
+        handling:
+          $ref: '#/components/schemas/Handling'
+        location:
+          $ref: '#/components/schemas/Anchor'
+          description: Optional at intake (map-selected intake supplies this); otherwise the report enters unplaced.
+
+    Handling:
+      type: object
+      required: [layer, criticality, classification, reliability, credibility]
+      properties:
+        layer:
+          type: string
+          description: Existing report-layer grouping (distinct from drawing overlay layers).
+        criticality:
+          $ref: '#/components/schemas/Criticality'
+        classification:
+          $ref: '#/components/schemas/Classification'
+        reliability:
+          $ref: '#/components/schemas/Reliability'
+        credibility:
+          $ref: '#/components/schemas/Credibility'
+
+    AnchorUpdate:
+      type: object
+      required: [anchor]
+      properties:
+        anchor:
+          $ref: '#/components/schemas/Anchor'
+        basis_note:
+          type: string
+          minLength: 1
+
+    ReportRevision:
+      type: object
+      required: [revision, created_at, created_by]
+      properties:
+        revision:
+          type: integer
+          minimum: 1
+        created_at:
+          type: string
+          format: date-time
+        created_by:
+          type: string
+          example: usr_01f1c4d90ab34e21b7c8d9e1
+        reason:
+          type: string
+
+    Report:
+      type: object
+      required: [id, revision, status, provenance, handling, location, created_at, revisions]
+      properties:
+        id:
+          type: string
+          pattern: '^rep_[0-9a-f]{24}$'
+        revision:
+          type: integer
+          minimum: 1
+          description: Current revision number. Derived objects reference this, never "latest".
+        status:
+          $ref: '#/components/schemas/ReportStatus'
+        provenance:
+          $ref: '#/components/schemas/Provenance'
+        handling:
+          $ref: '#/components/schemas/Handling'
+        location:
+          $ref: '#/components/schemas/Anchor'
+        assessment_version:
+          type: integer
+          nullable: true
+          description: Version of the assessment this report's latest approval was bound to.
+        created_at:
+          type: string
+          format: date-time
+        revisions:
+          type: array
+          items:
+            $ref: '#/components/schemas/ReportRevision'
+
+    ReportPage:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Report'
+        next_cursor:
+          type: string
+          nullable: true
+
+    ConfidenceLevel:
+      type: string
+      description: Human analytical confidence. Not a calibrated percentage.
+      enum: [low, medium, high]
+
+    SourceLink:
+      type: object
+      description: |
+        A pinned reference to another report's immutable revision. References are
+        to a revision, never to "latest", so a changed source can be detected as
+        stale rather than silently followed.
+      required: [report_id, revision, relationship]
+      properties:
+        report_id:
+          type: string
+          pattern: '^rep_[0-9a-f]{24}$'
+        revision:
+          type: integer
+          minimum: 1
+        relationship:
+          type: string
+          enum: [supporting, conflicting, dependent]
+
+    AssessmentUpsert:
+      type: object
+      required: [confidence, rationale]
+      properties:
+        confidence:
+          $ref: '#/components/schemas/ConfidenceLevel'
+        rationale:
+          type: string
+          minLength: 1
+          description: The stated human basis for the confidence judgment.
+        alternatives:
+          type: string
+          description: Plausible competing explanations.
+        gaps:
+          type: string
+          description: What remains unknown; evidence to seek next.
+        independence_basis:
+          type: string
+          description: Basis for judging whether the reporting chains are independent.
+        sources:
+          type: array
+          description: Supporting / conflicting / dependent source links.
+          items:
+            $ref: '#/components/schemas/SourceLink'
+
+    Assessment:
+      type: object
+      required: [report_id, version, confidence, rationale, stale, approved, created_at]
+      properties:
+        report_id:
+          type: string
+          pattern: '^rep_[0-9a-f]{24}$'
+        version:
+          type: integer
+          minimum: 1
+          description: Worksheet version. Approval binds to this exact version.
+        confidence:
+          $ref: '#/components/schemas/ConfidenceLevel'
+        rationale:
+          type: string
+        alternatives:
+          type: string
+        gaps:
+          type: string
+        independence_basis:
+          type: string
+        sources:
+          type: array
+          items:
+            $ref: '#/components/schemas/SourceLink'
+        stale:
+          type: boolean
+          description: |
+            True when a pinned source revision has changed since the worksheet was
+            saved. A stale worksheet cannot be approved.
+        stale_reasons:
+          type: array
+          items:
+            type: string
+        approved:
+          type: boolean
+        approved_at:
+          type: string
+          format: date-time
+        approved_by:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+
+    ApprovalRequest:
+      type: object
+      required: [note, location_confirmed]
+      properties:
+        note:
+          type: string
+          minLength: 1
+          description: Reviewer's approval note, recorded verbatim.
+        location_confirmed:
+          type: boolean
+          description: |
+            Reviewer confirms the stored anchor and its precision. Confirmation
+            does not upgrade an approximate town anchor into an exact site.
+        assessment_version:
+          type: integer
+          description: |
+            The assessment version being approved. If omitted, the current version
+            is used; if supplied and it does not match, approval is refused so a
+            decision is never bound to the wrong version.
+
+    StageId:
+      type: string
+      description: The eight ordered stages of the documented incident workflow.
+      enum:
+        - source_preservation
+        - field_extraction
+        - classification
+        - entity_mentions
+        - reliability_credibility
+        - location_review
+        - correlation
+        - analysis
+
+    StageStatus:
+      type: string
+      enum: [pending, running, complete, failed]
+
+    PinnedSource:
+      type: object
+      description: A source report pinned at the revision current when the run was created.
+      required: [report_id, revision]
+      properties:
+        report_id:
+          type: string
+          pattern: '^rep_[0-9a-f]{24}$'
+        revision:
+          type: integer
+          minimum: 1
+
+    StageOutput:
+      type: object
+      description: The saved output of a completed stage.
+      required: [summary, produced_at]
+      properties:
+        summary:
+          type: string
+        produced_at:
+          type: string
+          format: date-time
+        # Whether this stage used AI. Only `analysis` may set this true.
+        used_ai:
+          type: boolean
+        data:
+          type: object
+          additionalProperties: true
+
+    StageAttempt:
+      type: object
+      required: [attempt, outcome, at]
+      properties:
+        attempt:
+          type: integer
+          minimum: 1
+        outcome:
+          type: string
+          enum: [success, temporary_failure, permanent_failure]
+        at:
+          type: string
+          format: date-time
+        error:
+          type: string
+
+    WorkflowStage:
+      type: object
+      required: [stage_id, order, status, attempts]
+      properties:
+        stage_id:
+          $ref: '#/components/schemas/StageId'
+        order:
+          type: integer
+          minimum: 1
+          maximum: 8
+        status:
+          $ref: '#/components/schemas/StageStatus'
+        output:
+          $ref: '#/components/schemas/StageOutput'
+        attempts:
+          type: array
+          items:
+            $ref: '#/components/schemas/StageAttempt'
+        last_error:
+          type: string
+        retryable:
+          type: boolean
+          description: True when the last failure was temporary and may be retried.
+
+    WorkflowRunCreate:
+      type: object
+      required: [title, source_report_ids]
+      properties:
+        title:
+          type: string
+          minLength: 1
+        source_report_ids:
+          type: array
+          minItems: 1
+          items:
+            type: string
+            pattern: '^rep_[0-9a-f]{24}$'
+
+    WorkflowRun:
+      type: object
+      required: [id, title, status, stages, pinned_sources, stale, created_at]
+      properties:
+        id:
+          type: string
+          pattern: '^run_[0-9a-f]{24}$'
+        title:
+          type: string
+        status:
+          type: string
+          enum: [pending, in_progress, complete, failed]
+        stages:
+          type: array
+          items:
+            $ref: '#/components/schemas/WorkflowStage'
+        pinned_sources:
+          type: array
+          description: |
+            The source set, pinned by id and revision at run creation. Outputs cite
+            these revisions, never "latest".
+          items:
+            $ref: '#/components/schemas/PinnedSource'
+        stale:
+          type: boolean
+          description: True when a pinned source has moved since the run was created.
+        stale_reasons:
+          type: array
+          items:
+            type: string
+        created_at:
+          type: string
+          format: date-time
+
+    ProductType:
+      type: string
+      description: The five summary product types.
+      enum:
+        - daily_sitrep
+        - weekly_trends
+        - selected_area_assessment
+        - early_warning_bulletin
+        - intelligence_gaps_register
+
+    DedicatedFormat:
+      type: string
+      description: |
+        The three dedicated formats. Each answers a distinct question and renders
+        a distinct document, so it is selected explicitly rather than inferred
+        from the five summary types.
+      enum:
+        - intelligence_assessment_report
+        - incident_report
+        - rfi_answer
+
+    ProductKind:
+      type: string
+      description: Everything a product endpoint accepts — the five summary types plus the three dedicated formats.
+      enum:
+        - daily_sitrep
+        - weekly_trends
+        - selected_area_assessment
+        - early_warning_bulletin
+        - intelligence_gaps_register
+        - intelligence_assessment_report
+        - incident_report
+        - rfi_answer
+
+    ProductStatus:
+      type: string
+      enum: [draft, in_review, approved]
+
+    ProductSection:
+      type: object
+      description: A product-specific section, carrying its heading and content.
+      required: [heading, content]
+      properties:
+        heading:
+          type: string
+        content:
+          type: string
+
+    ProductScope:
+      type: object
+      description: The fixed scope a product was generated over.
+      required: [period_start, period_end]
+      properties:
+        period_start:
+          type: string
+          format: date-time
+        period_end:
+          type: string
+          format: date-time
+        layer:
+          type: string
+        area:
+          type: string
+          description: Optional named boundary for area products/warning thresholds.
+
+    ProductPinnedReport:
+      type: object
+      required: [report_id, revision]
+      properties:
+        report_id:
+          type: string
+          pattern: '^rep_[0-9a-f]{24}$'
+        revision:
+          type: integer
+          minimum: 1
+
+    ProductTimelineEntry:
+      type: object
+      description: One dated entry in an Incident Report chronology.
+      required: [at, what]
+      properties:
+        at:
+          type: string
+          format: date-time
+        what:
+          type: string
+        source_report_id:
+          type: string
+          pattern: '^rep_[0-9a-f]{24}$'
+
+    ProductConfidence:
+      type: object
+      description: |
+        A stated confidence and its rationale. A human judgement recorded on the
+        draft; the platform never derives it.
+      required: [level, rationale]
+      properties:
+        level:
+          $ref: '#/components/schemas/ConfidenceLevel'
+        rationale:
+          type: string
+          minLength: 1
+
+    ProductAlternatives:
+      type: object
+      description: The other explanations considered, and what would settle the question.
+      required: [considered]
+      properties:
+        considered:
+          type: array
+          items:
+            type: string
+            minLength: 1
+        would_distinguish:
+          type: string
+
+    ProductCreate:
+      type: object
+      required: [type, scope]
+      properties:
+        type:
+          $ref: '#/components/schemas/ProductKind'
+        scope:
+          $ref: '#/components/schemas/ProductScope'
+        question:
+          type: string
+          description: |
+            Required for the three dedicated formats: the analytical question or
+            incident the document answers.
+        timeline:
+          type: array
+          description: Chronology entries for an Incident Report.
+          items:
+            $ref: '#/components/schemas/ProductTimelineEntry'
+        location_strip:
+          type: string
+          description: Location line for an Incident Report when it is not the scope area.
+
+    ProductReview:
+      type: object
+      required: [note]
+      properties:
+        note:
+          type: string
+          minLength: 1
+        narrative:
+          type: string
+          description: Analyst-corrected summary narrative replacing the generated draft text.
+        confidence:
+          $ref: '#/components/schemas/ProductConfidence'
+        alternatives:
+          $ref: '#/components/schemas/ProductAlternatives'
+
+    ProductApproval:
+      type: object
+      required: [version, note]
+      properties:
+        version:
+          type: integer
+          minimum: 1
+          description: |
+            The product version being approved. If it does not match the current
+            version, approval is refused so a decision is never bound to the wrong
+            version.
+        note:
+          type: string
+          minLength: 1
+
+    Product:
+      type: object
+      required: [id, type, status, version, scope, sections, pinned_reports, stale, created_at]
+      properties:
+        id:
+          type: string
+          pattern: '^prd_[0-9a-f]{24}$'
+        type:
+          $ref: '#/components/schemas/ProductKind'
+        status:
+          $ref: '#/components/schemas/ProductStatus'
+        version:
+          type: integer
+          minimum: 1
+          description: Product version. Regenerating increments it and resets approval.
+        scope:
+          $ref: '#/components/schemas/ProductScope'
+        question:
+          type: string
+          description: The question a dedicated format answers.
+        sections:
+          type: array
+          items:
+            $ref: '#/components/schemas/ProductSection'
+        confidence:
+          $ref: '#/components/schemas/ProductConfidence'
+        alternatives:
+          $ref: '#/components/schemas/ProductAlternatives'
+        pinned_reports:
+          type: array
+          items:
+            $ref: '#/components/schemas/ProductPinnedReport'
+        review_note:
+          type: string
+        narrative:
+          type: string
+        stale:
+          type: boolean
+        stale_reasons:
+          type: array
+          items:
+            type: string
+        approved:
+          type: boolean
+        approved_at:
+          type: string
+          format: date-time
+        approved_by:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+
+    CollationPeriod:
+      type: object
+      description: A closed reporting period, inclusive of both ends.
+      required: [period_start, period_end]
+      properties:
+        period_start:
+          type: string
+          format: date-time
+        period_end:
+          type: string
+          format: date-time
+
+    CollationRunCreate:
+      type: object
+      required: [period_start, period_end]
+      properties:
+        period_start:
+          type: string
+          format: date-time
+        period_end:
+          type: string
+          format: date-time
+        layer:
+          type: string
+          description: Restrict the collation to a single handling layer.
+
+    CountBreakdown:
+      type: object
+      description: A count and the reports behind it. The list makes a number auditable.
+      required: [key, count, report_ids]
+      properties:
+        key:
+          type: string
+        count:
+          type: integer
+          minimum: 0
+        report_ids:
+          type: array
+          items:
+            type: string
+            pattern: '^rep_[0-9a-f]{24}$'
+
+    PeriodCounts:
+      type: object
+      description: Reporting counts for one period.
+      required: [period, total, by_layer, by_criticality, by_anchor_kind]
+      properties:
+        period:
+          $ref: '#/components/schemas/CollationPeriod'
+        total:
+          type: integer
+          minimum: 0
+        by_layer:
+          type: array
+          items:
+            $ref: '#/components/schemas/CountBreakdown'
+        by_criticality:
+          type: array
+          items:
+            $ref: '#/components/schemas/CountBreakdown'
+        by_anchor_kind:
+          type: array
+          items:
+            $ref: '#/components/schemas/CountBreakdown'
+
+    CountChange:
+      type: object
+      description: A signed movement in report count between two periods.
+      required: [key, current, preceding, delta]
+      properties:
+        key:
+          type: string
+        current:
+          type: integer
+          minimum: 0
+        preceding:
+          type: integer
+          minimum: 0
+        delta:
+          type: integer
+          description: current minus preceding. A change in reporting volume, not in incidents.
+
+    CandidateFinding:
+      type: object
+      description: |
+        A rule-derived observation offered for human assessment. Marked
+        `assessed: false` because no human has judged it; it is a prompt to look,
+        not a conclusion.
+      required: [id, rule, statement, assessed]
+      properties:
+        id:
+          type: string
+        rule:
+          type: string
+          description: The named rule that produced the candidate.
+        statement:
+          type: string
+        assessed:
+          type: boolean
+        assessed_by:
+          type: string
+        assessed_at:
+          type: string
+          format: date-time
+        note:
+          type: string
+
+    CollationRun:
+      type: object
+      required:
+        - id
+        - status
+        - current
+        - preceding
+        - changes
+        - candidate_findings
+        - limitations
+        - created_at
+      properties:
+        id:
+          type: string
+          pattern: '^col_[0-9a-f]{24}$'
+        status:
+          type: string
+          enum: [computed]
+        layer:
+          type: string
+        current:
+          $ref: '#/components/schemas/PeriodCounts'
+        preceding:
+          $ref: '#/components/schemas/PeriodCounts'
+        changes:
+          type: array
+          items:
+            $ref: '#/components/schemas/CountChange'
+        candidate_findings:
+          type: array
+          items:
+            $ref: '#/components/schemas/CandidateFinding'
+        limitations:
+          type: array
+          items:
+            type: string
+        created_at:
+          type: string
+          format: date-time
+
+    StatsView:
+      type: string
+      enum: [evidence_quality, period_comparison, geography]
+
+    GeographyCell:
+      type: object
+      description: 'One geographic cell of a statistics view: a place and the reports near it.'
+      required: [key, label, latitude, longitude, count, report_ids]
+      properties:
+        key:
+          type: string
+          description: A gazetteer place id when the reports anchor to a known place, else a rounded coordinate.
+        label:
+          type: string
+        latitude:
+          type: number
+        longitude:
+          type: number
+        count:
+          type: integer
+          minimum: 0
+        report_ids:
+          type: array
+          items:
+            type: string
+            pattern: '^rep_[0-9a-f]{24}$'
+
+    GeographyResult:
+      type: object
+      description: Reports with a usable position, and the ones that cannot be placed.
+      required: [cells, unplaced_count, unplaced_report_ids, limitations]
+      properties:
+        cells:
+          type: array
+          items:
+            $ref: '#/components/schemas/GeographyCell'
+        unplaced_count:
+          type: integer
+          minimum: 0
+        unplaced_report_ids:
+          type: array
+          items:
+            type: string
+            pattern: '^rep_[0-9a-f]{24}$'
+        limitations:
+          type: array
+          items:
+            type: string
+
+    StatsViewResult:
+      type: object
+      required: [view, generated_at, limitations]
+      properties:
+        view:
+          $ref: '#/components/schemas/StatsView'
+        generated_at:
+          type: string
+          format: date-time
+        period:
+          $ref: '#/components/schemas/CollationPeriod'
+        preceding_period:
+          $ref: '#/components/schemas/CollationPeriod'
+        total:
+          type: integer
+          minimum: 0
+        reliability:
+          type: array
+          description: Distribution across Admiralty source reliability grades A–F.
+          items:
+            $ref: '#/components/schemas/CountBreakdown'
+        credibility:
+          type: array
+          description: Distribution across Admiralty information credibility grades 1–6.
+          items:
+            $ref: '#/components/schemas/CountBreakdown'
+        by_layer:
+          type: array
+          items:
+            $ref: '#/components/schemas/CountBreakdown'
+        by_criticality:
+          type: array
+          items:
+            $ref: '#/components/schemas/CountBreakdown'
+        by_status:
+          type: array
+          items:
+            $ref: '#/components/schemas/CountBreakdown'
+        geography:
+          $ref: '#/components/schemas/GeographyResult'
+        limitations:
+          type: array
+          items:
+            type: string
+
+    RfiStatus:
+      type: string
+      enum: [open, answered, approved]
+
+    RfiPriority:
+      type: string
+      enum: [routine, priority, urgent]
+
+    RfiCreate:
+      type: object
+      required: [question]
+      properties:
+        question:
+          type: string
+          minLength: 1
+          description: The specific question to be answered from evidence.
+        priority:
+          $ref: '#/components/schemas/RfiPriority'
+        due_date:
+          type: string
+          format: date-time
+        requested_for:
+          type: string
+          description: Who the answer is for; informational, not an access grant.
+
+    RfiAnswerUpsert:
+      type: object
+      required: [response]
+      properties:
+        response:
+          type: string
+          minLength: 1
+          description: The draft answer. It may state that evidence is insufficient.
+        confidence:
+          $ref: '#/components/schemas/ConfidenceLevel'
+        gaps:
+          type: string
+          description: What remains unknown and would be needed to answer fully.
+        sources:
+          type: array
+          description: Reports cited by the answer, each pinned to an immutable revision.
+          items:
+            $ref: '#/components/schemas/SourceLink'
+
+    RfiApproval:
+      type: object
+      required: [version, note]
+      properties:
+        version:
+          type: integer
+          minimum: 1
+          description: |
+            The answer version being approved. If it does not match the current
+            version, approval is refused so a decision is never bound to the
+            wrong answer.
+        note:
+          type: string
+          minLength: 1
+
+    RfiAnswer:
+      type: object
+      required: [version, response, sources, stale, approved]
+      properties:
+        version:
+          type: integer
+          minimum: 1
+        response:
+          type: string
+        confidence:
+          $ref: '#/components/schemas/ConfidenceLevel'
+        gaps:
+          type: string
+        sources:
+          type: array
+          items:
+            $ref: '#/components/schemas/SourceLink'
+        stale:
+          type: boolean
+          description: True when a cited report has moved since the answer was saved.
+        stale_reasons:
+          type: array
+          items:
+            type: string
+        approved:
+          type: boolean
+        approved_at:
+          type: string
+          format: date-time
+        approved_by:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+
+    Rfi:
+      type: object
+      required: [id, question, status, priority, created_at]
+      properties:
+        id:
+          type: string
+          pattern: '^rfi_[0-9a-f]{24}$'
+        question:
+          type: string
+        priority:
+          $ref: '#/components/schemas/RfiPriority'
+        status:
+          $ref: '#/components/schemas/RfiStatus'
+        due_date:
+          type: string
+          format: date-time
+        requested_for:
+          type: string
+        created_by:
+          type: string
+        answer:
+          $ref: '#/components/schemas/RfiAnswer'
+        created_at:
+          type: string
+          format: date-time
+
+    AiModelRole:
+      type: string
+      description: |
+        A logical model role the business logic references. The router decides
+        which concrete destination serves a role; callers never name a provider.
+      enum: [FAST_MODEL, REASONING_MODEL, VISION_MODEL]
+
+    AiDestinationKind:
+      type: string
+      description: Whether a destination runs locally on the owner server or in the cloud.
+      enum: [local, cloud]
+
+    AiInvokeRequest:
+      type: object
+      required: [role, classification]
+      properties:
+        role:
+          $ref: '#/components/schemas/AiModelRole'
+        classification:
+          $ref: '#/components/schemas/Classification'
+        task:
+          type: string
+          description: A short, non-sensitive task label (for example, "analysis").
+        destination_id:
+          type: string
+          description: |
+            Optional explicit destination the caller requires. If given and not
+            permitted, the call is denied — the router does not substitute a
+            different destination.
+        prompt_digest:
+          type: string
+          description: |
+            A hash of the prompt, for correlation only. The prompt itself is never
+            sent to, stored by, or returned from this endpoint.
+
+    AiUsage:
+      type: object
+      properties:
+        input_tokens:
+          type: integer
+          minimum: 0
+        output_tokens:
+          type: integer
+          minimum: 0
+
+    AiInvokeResult:
+      type: object
+      description: |
+        A draft AI output. `draft` is always true: AI output is never an approved
+        product. Audit metadata records actor, role, destination, latency and
+        usage — never prompt or secret content.
+
+        `simulated` is true while no live model adapter is wired: the boundary
+        (policy, router, audit) is real, but the text is produced by a
+        deterministic stub adapter, not by a model. Callers must not mistake a
+        simulated draft for model output.
+      required: [id, role, draft, simulated, adapter, destination_id, destination_kind, provider, model, output, latency_ms, created_at]
+      properties:
+        id:
+          type: string
+          pattern: '^ai_[0-9a-f]{24}$'
+        role:
+          $ref: '#/components/schemas/AiModelRole'
+        draft:
+          type: boolean
+          description: Always true. AI output is a draft for human review.
+        simulated:
+          type: boolean
+          description: |
+            True when no live model adapter served the call. The routing and
+            policy decisions are real; the text is not model output.
+        adapter:
+          type: string
+          description: The adapter that served the call (for example, "stub").
+        destination_id:
+          type: string
+        destination_kind:
+          $ref: '#/components/schemas/AiDestinationKind'
+        provider:
+          type: string
+          description: The provider the policy authorised for this role (metadata only).
+        model:
+          type: string
+          description: The model the policy authorised for this role (metadata only).
+        output:
+          type: string
+        usage:
+          $ref: '#/components/schemas/AiUsage'
+        latency_ms:
+          type: integer
+          minimum: 0
+        created_at:
+          type: string
+          format: date-time
+
+    AiPolicy:
+      type: object
+      description: |
+        One explicit policy row. A call is permitted only if a row matches the
+        caller's org, classification, role and requested destination, and (for
+        cloud under RESTRICTED) carries explicit authorisation.
+      required: [id, org_id, classification, role, destination_id, destination_kind, provider, model]
+      properties:
+        id:
+          type: string
+        org_id:
+          type: string
+        classification:
+          $ref: '#/components/schemas/Classification'
+        role:
+          $ref: '#/components/schemas/AiModelRole'
+        destination_id:
+          type: string
+        destination_kind:
+          $ref: '#/components/schemas/AiDestinationKind'
+        provider:
+          type: string
+        model:
+          type: string
+        vision:
+          type: boolean
+          description: True when the destination is vision-capable (required for VISION_MODEL).
+        restricted_cloud_authorized:
+          type: boolean
+          description: |
+            Explicit authorisation for cloud use under RESTRICTED. Absent or false,
+            a RESTRICTED cloud call is denied by policy.
+
+    ReportImportRequest:
+      type: object
+      description: |
+        A values-only spreadsheet import. `sheet` is CSV text: the first row is a
+        header naming the columns, and each subsequent row is one report. No
+        formulas, macros or embedded objects are accepted.
+      required: [sheet]
+      properties:
+        sheet:
+          type: string
+          description: CSV text (header row + data rows). Values only.
+        dry_run:
+          type: boolean
+          default: false
+          description: Validate and map every row without writing anything.
+        delimiter:
+          type: string
+          description: Field delimiter; defaults to a comma.
+          default: ','
+
+    ReportImportRow:
+      type: object
+      required: [row_number, outcome]
+      properties:
+        row_number:
+          type: integer
+          minimum: 1
+          description: The 1-based row number within the sheet, counting the header.
+        outcome:
+          type: string
+          enum: [imported, validated, failed]
+          description: |
+            `imported` when a report was created, `validated` when a dry run
+            accepted the row without writing, `failed` when the row was rejected.
+        report_id:
+          type: string
+          pattern: '^rep_[0-9a-f]{24}$'
+          description: Present when a report was created.
+        errors:
+          type: array
+          description: Field-level reasons a row failed.
+          items:
+            type: object
+            required: [field, message]
+            properties:
+              field:
+                type: string
+              message:
+                type: string
+
+    ReportImportResult:
+      type: object
+      description: |
+        The per-row outcome of an import. Counts describe this sheet only, and a
+        failed row never discards the accepted ones.
+      required: [dry_run, header, imported, failed, rows]
+      properties:
+        dry_run:
+          type: boolean
+        header:
+          type: array
+          description: The column names read from the sheet's header row.
+          items:
+            type: string
+        imported:
+          type: integer
+          minimum: 0
+        failed:
+          type: integer
+          minimum: 0
+        rows:
+          type: array
+          items:
+            $ref: '#/components/schemas/ReportImportRow'
+
+    SettingsCategory:
+      type: string
+      description: A settings category.
+      enum: [ai_policy_visibility, display, intake_rules]
+
+    Settings:
+      type: object
+      required: [category, values]
+      properties:
+        category:
+          $ref: '#/components/schemas/SettingsCategory'
+        values:
+          type: object
+          description: The settings in this category, as name/value pairs.
+          additionalProperties: true
+
+    SettingsUpdate:
+      type: object
+      required: [values]
+      properties:
+        values:
+          type: object
+          description: The settings to change, as name/value pairs.
+          additionalProperties: true
+
+    OverlayObjectKind:
+      type: string
+      description: |
+        A `symbol` object carries a SIDC and is a *drawing* on the layer — not an
+        incident record, an affiliation assertion, or an approval. Encoding the
+        SIDC obeys the APP-6 gate, so a symbol cannot be drawn before the edition
+        is agreed.
+      enum: [polygon, text, symbol]
+
+    Position:
+      type: object
+      required: [latitude, longitude]
+      properties:
+        latitude:
+          type: number
+          minimum: -90
+          maximum: 90
+        longitude:
+          type: number
+          minimum: -180
+          maximum: 180
+
+    OverlayObject:
+      type: object
+      required: [id, kind]
+      properties:
+        id:
+          type: string
+          pattern: '^obj_[0-9a-f]{24}$'
+        kind:
+          $ref: '#/components/schemas/OverlayObjectKind'
+        positions:
+          type: array
+          description: Polygon vertices, in draw order. One position for a symbol; empty for a text object.
+          items:
+            $ref: '#/components/schemas/Position'
+        text:
+          type: string
+          description: Label text for a text object.
+        sidc:
+          type: string
+          description: APP-6 symbol code, present only for a symbol object.
+        label:
+          type: string
+          description: Free-text label rendered with a symbol.
+        created_at:
+          type: string
+          format: date-time
+
+    OverlayObjectCreate:
+      type: object
+      required: [kind]
+      properties:
+        kind:
+          $ref: '#/components/schemas/OverlayObjectKind'
+        positions:
+          type: array
+          description: Required for a polygon (at least three vertices) and for a symbol (exactly one).
+          items:
+            $ref: '#/components/schemas/Position'
+        text:
+          type: string
+          description: Required for a text object.
+        sidc:
+          type: string
+          description: |
+            Ready-made APP-6 code for a symbol object, validated through the
+            APP-6 gate. Supply either this or the encode fields below.
+        affiliation:
+          $ref: '#/components/schemas/Affiliation'
+        status:
+          $ref: '#/components/schemas/SymbolStatus'
+        echelon:
+          type: string
+        function_id:
+          type: string
+          pattern: '^[0-9]{1,6}$'
+          description: Six-digit function identifier for encoding a symbol's SIDC.
+        label:
+          type: string
+
+    OverlayCreate:
+      type: object
+      required: [name]
+      properties:
+        name:
+          type: string
+          minLength: 1
+        visible:
+          type: boolean
+          default: true
+          description: Display flag only; hiding never deletes or re-permissions.
+
+    OverlayUpdate:
+      type: object
+      properties:
+        name:
+          type: string
+          minLength: 1
+        visible:
+          type: boolean
+
+    OverlayLayer:
+      type: object
+      required: [id, name, visible, owner, objects, created_at]
+      properties:
+        id:
+          type: string
+          pattern: '^ovl_[0-9a-f]{24}$'
+        name:
+          type: string
+        visible:
+          type: boolean
+          description: Display flag only. A hidden layer keeps all its objects.
+        owner:
+          type: string
+        objects:
+          type: array
+          items:
+            $ref: '#/components/schemas/OverlayObject'
+        created_at:
+          type: string
+          format: date-time
+
+    DocumentChunk:
+      type: object
+      required: [index, text]
+      properties:
+        index:
+          type: integer
+          minimum: 0
+          description: The chunk's position within the document.
+        text:
+          type: string
+
+    Document:
+      type: object
+      description: |
+        A registered source document with its citable chunks. `simulated` is true
+        while parsing/OCR/embedding are not wired: the registry, checksum and
+        citation are real, but the chunks are produced from supplied text only.
+      required: [id, title, classification, layer, checksum, simulated, chunks, created_at]
+      properties:
+        id:
+          type: string
+          pattern: '^doc_[0-9a-f]{24}$'
+        title:
+          type: string
+        classification:
+          $ref: '#/components/schemas/Classification'
+        layer:
+          type: string
+        checksum:
+          type: string
+        media_type:
+          type: string
+        simulated:
+          type: boolean
+          description: True while no parser/OCR/embedding engine is wired.
+        chunks:
+          type: array
+          items:
+            $ref: '#/components/schemas/DocumentChunk'
+        created_at:
+          type: string
+          format: date-time
+
+    DocumentCreate:
+      type: object
+      description: |
+        Supply extracted text directly, or an image for a configured OCR service
+        to extract it from. With no OCR service configured, an image-only
+        submission is refused with `503 not_configured` rather than guessed at.
+      required: [title, classification, layer, checksum]
+      properties:
+        title:
+          type: string
+          minLength: 1
+        classification:
+          $ref: '#/components/schemas/Classification'
+        layer:
+          type: string
+          description: The handling layer this document belongs to; retrieval is scoped by it.
+        checksum:
+          type: string
+          minLength: 1
+          description: Caller-supplied content checksum, so duplicates are detectable.
+        media_type:
+          type: string
+        text:
+          type: string
+          description: The document's extracted text, split into citable chunks.
+        image_base64:
+          type: string
+          description: A base64 image to extract text from via a configured OCR service.
+        chunk_size:
+          type: integer
+          minimum: 1
+          description: Approximate characters per chunk; defaults to 400.
+
+    RetrievalCitation:
+      type: object
+      required: [document_id, chunk_index, checksum]
+      properties:
+        document_id:
+          type: string
+          pattern: '^doc_[0-9a-f]{24}$'
+        chunk_index:
+          type: integer
+          minimum: 0
+        checksum:
+          type: string
+
+    RetrievedChunk:
+      type: object
+      required: [text, citation]
+      properties:
+        text:
+          type: string
+        citation:
+          $ref: '#/components/schemas/RetrievalCitation'
+        score:
+          type: number
+          description: Relevance score, present only when embedding retrieval ran.
+
+    RetrieveRequest:
+      type: object
+      required: [query]
+      properties:
+        query:
+          type: string
+          minLength: 1
+        limit:
+          type: integer
+          minimum: 1
+          maximum: 50
+          default: 10
+
+    RetrieveResult:
+      type: object
+      description: |
+        Retrieved chunks, each with a citation. `strategy` says which retrieval
+        actually ran: `embedding` (cosine similarity over a configured service,
+        `simulated` false) or `lexical` (term matching, `simulated` true). The
+        caller's scope is re-checked here regardless of any provider.
+      required: [query, simulated, strategy, chunks]
+      properties:
+        query:
+          type: string
+        simulated:
+          type: boolean
+        strategy:
+          type: string
+          enum: [lexical, embedding]
+        chunks:
+          type: array
+          items:
+            $ref: '#/components/schemas/RetrievedChunk'
+
+    TranslationLanguage:
+      type: string
+      enum: [en, ar]
+
+    TranslationUpsert:
+      type: object
+      required: [language, text]
+      properties:
+        language:
+          $ref: '#/components/schemas/TranslationLanguage'
+        text:
+          type: string
+          minLength: 1
+        translator:
+          type: string
+          description: Who or what produced the translation; a machine translation must say so.
+
+    Translation:
+      type: object
+      required: [language, text, is_translation, source_revision, created_at]
+      properties:
+        language:
+          $ref: '#/components/schemas/TranslationLanguage'
+        text:
+          type: string
+        is_translation:
+          type: boolean
+          description: Always true. A translation never replaces the original account.
+        source_revision:
+          type: integer
+          minimum: 1
+          description: The report revision the translation was made from.
+        translator:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+
+    ReportTranslations:
+      type: object
+      required: [report_id, original_language, original_text, translations]
+      properties:
+        report_id:
+          type: string
+          pattern: '^rep_[0-9a-f]{24}$'
+        original_language:
+          $ref: '#/components/schemas/TranslationLanguage'
+        original_text:
+          type: string
+          description: The original account, verbatim and unchanged by any translation.
+        translations:
+          type: array
+          items:
+            $ref: '#/components/schemas/Translation'
+
+    BaseDirection:
+      type: string
+      enum: [ltr, rtl]
+
+    Alignment:
+      type: string
+      enum: [left, right]
+
+    RenderFormat:
+      type: string
+      enum: [markdown, html]
+
+    RenderRequest:
+      type: object
+      properties:
+        format:
+          $ref: '#/components/schemas/RenderFormat'
+        language:
+          $ref: '#/components/schemas/TranslationLanguage'
+        base_direction:
+          $ref: '#/components/schemas/BaseDirection'
+        alignment:
+          $ref: '#/components/schemas/Alignment'
+
+    IsolatedSpan:
+      type: object
+      required: [kind, text]
+      properties:
+        kind:
+          type: string
+          enum: [number, date, coordinate, url, identifier, sidc, foreign]
+        text:
+          type: string
+          description: The span's text, preserved verbatim.
+
+    RenderedReport:
+      type: object
+      required: [report_id, revision, format, base_direction, alignment, is_translation, language, body, isolated_spans, limitations]
+      properties:
+        report_id:
+          type: string
+          pattern: '^rep_[0-9a-f]{24}$'
+        revision:
+          type: integer
+          minimum: 1
+        format:
+          $ref: '#/components/schemas/RenderFormat'
+        base_direction:
+          $ref: '#/components/schemas/BaseDirection'
+        alignment:
+          $ref: '#/components/schemas/Alignment'
+        is_translation:
+          type: boolean
+        language:
+          $ref: '#/components/schemas/TranslationLanguage'
+        body:
+          type: string
+          description: The laid-out body, with isolated spans already wrapped.
+        isolated_spans:
+          type: array
+          items:
+            $ref: '#/components/schemas/IsolatedSpan'
+        limitations:
+          type: array
+          items:
+            type: string
+
+    Affiliation:
+      type: string
+      enum: [friend, hostile, neutral, unknown]
+
+    SymbolStatus:
+      type: string
+      enum: [present, planned, anticipated]
+
+    SymbolPreset:
+      type: object
+      required: [id, label, category, affiliation, app6_certified]
+      properties:
+        id:
+          type: string
+        label:
+          type: string
+        category:
+          type: string
+          enum: [unit, equipment, installation, activity]
+        affiliation:
+          $ref: '#/components/schemas/Affiliation'
+        app6_certified:
+          type: boolean
+          description: Always false for a preset; a preset is not an APP-6 symbol.
+
+    SymbolCatalog:
+      type: object
+      required: [app6_edition, app6_decided, app6_available, presets, limitations]
+      properties:
+        app6_edition:
+          type: ["string", "null"]
+          description: The agreed edition/profile, or null while undecided.
+        app6_decided:
+          type: boolean
+        app6_available:
+          type: boolean
+          description: True only once an edition is agreed; SIDC decoding requires it.
+        presets:
+          type: array
+          items:
+            $ref: '#/components/schemas/SymbolPreset'
+        limitations:
+          type: array
+          items:
+            type: string
+
+    App6EditionSet:
+      type: object
+      required: [edition]
+      properties:
+        edition:
+          type: ["string", "null"]
+          description: The agreed APP-6 edition/profile, or null to close the gate.
+
+    SidcValidateRequest:
+      type: object
+      required: [sidc]
+      properties:
+        sidc:
+          type: string
+          minLength: 15
+
+    SidcValidation:
+      type: object
+      required: [sidc, valid]
+      properties:
+        sidc:
+          type: string
+        valid:
+          type: boolean
+        reason:
+          type: string
+        decoded:
+          type: object
+          description: Present only when the gate is open and the SIDC is valid.
+          properties:
+            affiliation:
+              $ref: '#/components/schemas/Affiliation'
+            status:
+              type: string
+              enum: [present, planned, anticipated]
+
+    SidcEncodeRequest:
+      type: object
+      required: [affiliation, function_id]
+      properties:
+        affiliation:
+          $ref: '#/components/schemas/Affiliation'
+        status:
+          $ref: '#/components/schemas/SymbolStatus'
+        echelon:
+          type: string
+          maxLength: 1
+          description: A single APP-6 echelon character, or omitted.
+        function_id:
+          type: string
+          pattern: '^[0-9]{1,6}$'
+
+    SidcEncodeResult:
+      type: object
+      required: [sidc, fields]
+      properties:
+        sidc:
+          type: string
+        fields:
+          type: object
+          required: [affiliation, status, echelon, function_id]
+          properties:
+            affiliation:
+              $ref: '#/components/schemas/Affiliation'
+            status:
+              type: string
+              enum: [present, planned, anticipated]
+            echelon:
+              type: string
+            function_id:
+              type: string
+
+    CatalogEntry:
+      type: object
+      required: [id, sidc]
+      properties:
+        id:
+          type: string
+        label:
+          type: string
+        sidc:
+          type: string
+
+    CatalogValidation:
+      type: object
+      required: [entries, valid_count, invalid_count]
+      properties:
+        entries:
+          type: array
+          items:
+            type: object
+            required: [id, valid]
+            properties:
+              id:
+                type: string
+              valid:
+                type: boolean
+              reason:
+                type: string
+        valid_count:
+          type: integer
+        invalid_count:
+          type: integer
+
+    Capability:
+      type: object
+      required: [key, purpose, state, external, detail]
+      properties:
+        key:
+          type: string
+        purpose:
+          type: string
+        state:
+          type: string
+          enum: [configured, not_configured, in_memory]
+        external:
+          type: boolean
+        detail:
+          type: string
+
+    ServerCapabilities:
+      type: object
+      required: [server, capabilities, notes]
+      properties:
+        server:
+          type: object
+          required: [api_version, node_version, uptime_seconds]
+          properties:
+            api_version:
+              type: string
+            node_version:
+              type: string
+            uptime_seconds:
+              type: integer
+              minimum: 0
+        capabilities:
+          type: array
+          items:
+            $ref: '#/components/schemas/Capability'
+        notes:
+          type: array
+          items:
+            type: string
+
+    MessageCatalog:
+      type: object
+      required: [locale, base_direction, messages]
+      properties:
+        locale:
+          $ref: '#/components/schemas/TranslationLanguage'
+        base_direction:
+          $ref: '#/components/schemas/BaseDirection'
+        messages:
+          type: object
+          additionalProperties:
+            type: string
+
+    PresentationResources:
+      type: object
+      required: [map_tiles_url, map_style_url, sprites_url, fonts_url, locales, notes]
+      properties:
+        map_tiles_url:
+          type: ["string", "null"]
+        map_style_url:
+          type: ["string", "null"]
+        sprites_url:
+          type: ["string", "null"]
+        fonts_url:
+          type: ["string", "null"]
+        locales:
+          type: array
+          items:
+            $ref: '#/components/schemas/TranslationLanguage'
+        notes:
+          type: array
+          items:
+            type: string
+
+    MachineTranslationRequest:
+      type: object
+      required: [language]
+      properties:
+        language:
+          $ref: '#/components/schemas/TranslationLanguage'
+        store:
+          type: boolean
+          default: false
+          description: Persist the produced translation as the report's translation for the language.
+
+    MachineTranslationResult:
+      type: object
+      required: [report_id, language, text, is_translation, translator, simulated, stored]
+      properties:
+        report_id:
+          type: string
+          pattern: '^rep_[0-9a-f]{24}$'
+        language:
+          $ref: '#/components/schemas/TranslationLanguage'
+        text:
+          type: string
+        is_translation:
+          type: boolean
+        translator:
+          type: string
+          description: Always machine-prefixed, so a machine draft never reads as human work.
+        simulated:
+          type: boolean
+        stored:
+          type: boolean
+
+    Place:
+      type: object
+      description: |
+        A local, owner-supplied gazetteer entry. It is data the owner supplies,
+        not a platform assertion.
+      required: [id, name, aliases, country, latitude, longitude, precision_m]
+      properties:
+        id:
+          type: string
+          pattern: '^plc_[0-9a-f]{24}$'
+        name:
+          type: string
+        aliases:
+          type: array
+          description: Alternative names/spellings a caller may search by.
+          items:
+            type: string
+        country:
+          type: string
+        latitude:
+          type: number
+          minimum: -90
+          maximum: 90
+        longitude:
+          type: number
+          minimum: -180
+          maximum: 180
+        region:
+          type: string
+        precision_m:
+          type: number
+          minimum: 0
+          description: Default positional precision for a report anchored to this place.
+
+    PlaceCreate:
+      type: object
+      required: [name, country, latitude, longitude, precision_m]
+      properties:
+        name:
+          type: string
+          minLength: 1
+        aliases:
+          type: array
+          items:
+            type: string
+        country:
+          type: string
+          minLength: 1
+        latitude:
+          type: number
+          minimum: -90
+          maximum: 90
+        longitude:
+          type: number
+          minimum: -180
+          maximum: 180
+        region:
+          type: string
+        precision_m:
+          type: number
+          exclusiveMinimum: 0
+
+    PlaceResolution:
+      type: object
+      required: [query, matches, ambiguous, notes]
+      properties:
+        query:
+          type: string
+        matches:
+          type: array
+          items:
+            $ref: '#/components/schemas/Place'
+        ambiguous:
+          type: boolean
+          description: True when more than one place matches (or the query was empty/too broad).
+        notes:
+          type: array
+          items:
+            type: string
+
+    FindingAssessment:
+      type: object
+      description: A human assessment of a candidate finding.
+      properties:
+        note:
+          type: string
+          minLength: 1
+          description: Optional note explaining the judgement.
+
+    AuditEntry:
+      type: object
+      description: |
+        One audit record. Metadata only: who, what action, which target, and a
+        non-secret summary. Prompt text, credential material and field values are
+        never written to the trail.
+      required: [id, at, actor, action, target, summary, outcome]
+      properties:
+        id:
+          type: string
+          pattern: '^aud_[0-9a-f]{24}$'
+        at:
+          type: string
+          format: date-time
+        actor:
+          type: string
+        action:
+          type: string
+        target:
+          type: string
+        summary:
+          type: string
+        outcome:
+          type: string
+          enum: [success, denied]
+        code:
+          type: string
+          description: The denial code when the outcome is `denied`.
+
+    Role:
+      type: object
+      required: [name, description, permissions]
+      properties:
+        name:
+          type: string
+          pattern: '^[a-z0-9_]+$'
+        description:
+          type: string
+        permissions:
+          type: array
+          items:
+            type: string
+
+    RoleUpdate:
+      type: object
+      required: [description, permissions]
+      properties:
+        description:
+          type: string
+          minLength: 1
+        permissions:
+          type: array
+          items:
+            type: string
+
+    PrincipalView:
+      type: object
+      description: |
+        The authorisation half of a principal: membership, permissions, clearance
+        and layer scope. No credential material is ever returned.
+      required: [id, display_name, roles, active, org_id, clearance, allowed_layers, permissions]
+      properties:
+        id:
+          type: string
+          pattern: '^usr_[a-z0-9_]+$'
+        display_name:
+          type: string
+        roles:
+          type: array
+          items:
+            type: string
+        active:
+          type: boolean
+        org_id:
+          type: string
+        clearance:
+          $ref: '#/components/schemas/Classification'
+        allowed_layers:
+          type: array
+          items:
+            type: string
+        permissions:
+          type: array
+          items:
+            type: string
+
+    PrincipalCreate:
+      type: object
+      required: [id, display_name, roles, clearance, allowed_layers, permissions]
+      properties:
+        id:
+          type: string
+          pattern: '^usr_[a-z0-9_]+$'
+        display_name:
+          type: string
+          minLength: 1
+        roles:
+          type: array
+          minItems: 1
+          items:
+            type: string
+        clearance:
+          $ref: '#/components/schemas/Classification'
+        allowed_layers:
+          type: array
+          items:
+            type: string
+        permissions:
+          type: array
+          items:
+            type: string
+        org_id:
+          type: string
+
+    PrincipalUpdate:
+      type: object
+      description: Any supplied field is applied; omitted fields are left unchanged.
+      properties:
+        display_name:
+          type: string
+          minLength: 1
+        roles:
+          type: array
+          minItems: 1
+          items:
+            type: string
+        active:
+          type: boolean
+        clearance:
+          $ref: '#/components/schemas/Classification'
+        allowed_layers:
+          type: array
+          items:
+            type: string
+        permissions:
+          type: array
+          items:
+            type: string

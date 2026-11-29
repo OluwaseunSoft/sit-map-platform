@@ -1,0 +1,44 @@
+$kind: http-request
+description: |
+  Membership, roles, permissions, clearance and layer scope — the
+  *authorisation* half of identity, which SitMap owns. Authentication is
+  delegated to the owner's identity service (ADR-02) and no credential
+  material is ever returned.
+url: "{{baseUrl}}/access/principals"
+method: GET
+headers:
+  Accept: application/json
+auth:
+  type: bearer
+  credentials:
+    token: "{{adminToken}}"
+settings: {}
+examples: ./.resources/List principals and their authorisation.resources/examples
+order: 4000
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      // An operator may or may not hold access.read; both outcomes must be typed.
+      pm.test('listing principals is an explicit decision (200 or a typed 403)', () => {
+        pm.expect([200, 403]).to.include(pm.response.code);
+      });
+      if (pm.response.code === 200) {
+        const body = pm.response.json();
+        pm.test('a principal view carries authorisation, never credential material', () => {
+          pm.expect(body).to.be.an('array').with.length.greaterThan(0);
+          body.forEach(p => {
+            pm.expect(p.access).to.eql(undefined);
+            pm.expect(p.password).to.eql(undefined);
+            pm.expect(p.permissions).to.be.an('array');
+          });
+        });
+        if (body[0] && body[0].id) {
+          pm.environment.set('knownPrincipalId', body[0].id);
+        }
+      } else {
+        const problem = pm.response.json();
+        pm.test('the refusal names a permission reason', () => {
+          pm.expect(problem.code).to.eql('permission_denied');
+        });
+      }

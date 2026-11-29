@@ -1,0 +1,28 @@
+$kind: http-request
+description: |
+  Returns the settings for a category (for example, `ai_policy_visibility`,
+  `display`, `intake_rules`). Fields the caller may not see are omitted
+  rather than returned empty, so their absence is not a value.
+url: "{{baseUrl}}/settings/display"
+method: GET
+headers:
+  Accept: application/json
+auth:
+  type: bearer
+  credentials:
+    token: "{{bearerToken}}"
+settings: {}
+examples: ./.resources/Read a settings category.resources/examples
+order: 1000
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test('settings read with 200', () => {
+        pm.response.to.have.status(200);
+      });
+      const body = pm.response.json();
+      pm.test('settings are returned as a category with name/value pairs', () => {
+        pm.expect(body.category).to.be.a('string').and.not.empty;
+        pm.expect(body.values).to.be.an('object');
+      });

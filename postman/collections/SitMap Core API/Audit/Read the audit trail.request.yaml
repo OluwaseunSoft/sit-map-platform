@@ -1,0 +1,49 @@
+$kind: http-request
+description: |
+  The trail records configuration changes, approvals, denials and AI usage
+  as **metadata only**: who, what action, which target, and a non-secret
+  summary. Prompt text, credential material and field values are never
+  written to it. Entries are returned newest-first.
+url: "{{baseUrl}}/audit?action=string&actor=string&limit=124"
+method: GET
+headers:
+  Accept: application/json
+queryParams:
+  - key: action
+    value: string
+    disabled: false
+    description: Return only entries whose action starts with this prefix.
+  - key: actor
+    value: string
+    disabled: false
+  - key: limit
+    value: "124"
+    disabled: false
+auth:
+  type: bearer
+  credentials:
+    token: "{{adminToken}}"
+settings: {}
+examples: ./.resources/Read the audit trail.resources/examples
+order: 1000
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test('reading the trail is an explicit decision (200 or a typed 403)', () => {
+        pm.expect([200, 403]).to.include(pm.response.code);
+      });
+      if (pm.response.code === 200) {
+        const body = pm.response.json();
+        pm.test('entries record metadata only, never prompt or secret content', () => {
+          pm.expect(body).to.be.an('array');
+          body.forEach(e => {
+            pm.expect(e.actor).to.be.a('string').and.not.empty;
+            pm.expect(e.action).to.be.a('string').and.not.empty;
+            pm.expect(e.summary).to.be.a('string').and.not.empty;
+            pm.expect(['success', 'denied']).to.include(e.outcome);
+            pm.expect(e).to.not.have.property('prompt');
+            pm.expect(e).to.not.have.property('output');
+          });
+        });
+      }

@@ -1,0 +1,97 @@
+$kind: http-request
+description: |
+  Records a field/operational report, an authorized internal-system extract,
+  or manually transcribed document text. The report always enters the
+  register `pending`; saving is never assessment approval or main-map
+  publication. When `location` is supplied (map-selected intake), the anchor
+  is stored with its declared precision and an explicit basis note.
+url: "{{baseUrl}}/reports"
+method: POST
+headers:
+  Content-Type: application/json
+  Accept: application/json
+body:
+  type: json
+  content: |-
+      {
+        "provenance": {
+          "source_category": "field_report",
+          "original_text": "Patrol observed two unidentified vehicles near the eastern checkpoint at approximately 07:10 local time.",
+          "sender": "patrol-delta",
+          "event_time": "2026-11-24T07:10:00Z",
+          "receipt_time": "2026-11-24T07:42:00Z"
+        },
+        "handling": {
+          "layer": "{{reporterLayer}}",
+          "criticality": "priority",
+          "classification": "INTERNAL",
+          "reliability": "C",
+          "credibility": "3"
+        },
+        "location": {
+          "kind": "town",
+          "place_name": "Ajdabiya",
+          "country": "Libya",
+          "precision_m": 5000,
+          "basis_note": "Town name only in the source; no coordinates given. Provisional town anchor."
+        }
+      }
+auth:
+  type: bearer
+  credentials:
+    token: "{{bearerToken}}"
+settings: {}
+examples: ./.resources/Submit a report to the register (manual or map-anchored intake).resources/examples
+order: 1000
+scripts:
+  - type: beforeRequest
+    language: text/javascript
+    code: |-
+      // Repeatable runs: stamp a unique reference so duplicate detection does
+      // not reject a second run against the same register.
+      const runId = `${Date.now()}-${Math.floor(Math.random() * 100000)}`;
+      const body = JSON.parse(pm.request.body.raw);
+      body.provenance.sender = `patrol-delta-${runId}`;
+      body.provenance.original_text = `Patrol observed two unidentified vehicles near the eastern checkpoint at approximately 07:10 local time. [run ${runId}]`;
+      pm.request.body.raw = JSON.stringify(body);
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test('report created with 201', () => {
+        pm.response.to.have.status(201);
+      });
+
+      pm.test('response carries an audit correlation id', () => {
+        pm.expect(pm.response.headers.has('X-Audit-Id')).to.be.true;
+      });
+
+      const body = pm.response.json();
+
+      pm.test('new report is created pending, not approved', () => {
+        pm.expect(body.status).to.eql('pending');
+      });
+
+      pm.test('new report is immutable with a revision chain seeded at 1', () => {
+        pm.expect(body.revision).to.eql(1);
+        pm.expect(body.revisions[0].revision).to.eql(1);
+      });
+
+      pm.test('original account is preserved verbatim (evidence lineage)', () => {
+        pm.expect(body.provenance.original_text).to.contain('Patrol observed two unidentified vehicles');
+      });
+
+      pm.test('approximate town anchor is not promoted to exact', () => {
+        pm.expect(body.location.kind).to.eql('town');
+        pm.expect(body.location).to.not.have.property('latitude');
+        pm.expect(body.location.basis_note).to.be.a('string').and.not.empty;
+      });
+
+      pm.test('Admiralty grades are retained as recorded', () => {
+        pm.expect(body.handling.reliability).to.eql('C');
+        pm.expect(body.handling.credibility).to.eql('3');
+      });
+
+      if (body.id) {
+        pm.environment.set('reportId', body.id);
+        pm.environment.set('reportRevision', String(body.revision));
+      }

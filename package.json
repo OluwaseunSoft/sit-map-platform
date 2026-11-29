@@ -1,0 +1,22 @@
+{
+  "name": "sitmap",
+  "version": "0.1.0",
+  "private": true,
+  "description": "SitMap — situation-awareness and incident-analysis platform (greenfield rebuild).",
+  "type": "module",
+  "engines": {
+    "node": ">=22.6"
+  },
+  "scripts": {
+    "start": "node src/server/main.ts",
+    "dev": "node --watch src/server/main.ts",
+    "seed": "node scripts/seed.mjs",
+    "acceptance": "node scripts/acceptance.mjs",
+    "test": "node --test --experimental-strip-types \"src/server/tests/*.test.ts\"",
+    "api:generate": "postman spec generate collection postman/specs/sitmap-core.yaml -n \"SitMap Core API\" --folder-strategy Tags --force && node scripts/apply-collection-tests.mjs",
+    "lint:spec": "postman spec lint postman/specs/sitmap-core.yaml --issueType syntax",
+    "lint:collection": "postman collection lint \"postman/collections/SitMap Core API\"",
+    "lint:env": "postman environment lint postman/environments",
+    "verify": "npm run lint:spec && npm run lint:collection && npm run lint:env && npm test"
+  }
+}

@@ -1,0 +1,11 @@
+$kind: collection
+description: |
+  Collation and statistics over the report register. A collation run
+  compares a period against the equal preceding period, lists the records
+  that contributed to each count, and proposes *candidate* findings that a
+  human must assess — and can now assess through the API rather than leaving
+  a prompt permanently open. Statistics views cover evidence quality, period
+  comparison and geography, may be filtered, and can be exported as CSV with
+  the contributing ids. Counts describe reports, never unique incidents or
+  persons.
+order: 7000

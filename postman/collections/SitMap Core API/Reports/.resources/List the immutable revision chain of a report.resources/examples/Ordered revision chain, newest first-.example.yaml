@@ -1,0 +1,42 @@
+$kind: http-example
+name: Ordered revision chain, newest first.
+request:
+  url: "{{baseUrl}}/reports/:reportId/revisions"
+  method: GET
+  headers:
+    - key: Authorization
+      value: Bearer <token>
+      description: "Added as a part of security scheme: bearer"
+    - key: Accept
+      value: application/json
+  pathVariables:
+    - key: reportId
+      value: rep_01f1c4d90ab34e21b7c8d9e0
+      disabled: false
+      description: (Required) Stable identifier of a report (not a revision).
+  body:
+    type: text
+    content: ""
+response:
+  statusCode: 200
+  statusText: OK
+  headers:
+    Content-Type: application/json
+  body:
+    type: json
+    content: |-
+      [
+        {
+          "revision": 6230,
+          "created_at": "2003-08-19T06:15:09.681Z",
+          "created_by": "usr_01f1c4d90ab34e21b7c8d9e1",
+          "reason": "string"
+        },
+        {
+          "revision": 3814,
+          "created_at": "1961-05-07T12:43:26.994Z",
+          "created_by": "usr_01f1c4d90ab34e21b7c8d9e1",
+          "reason": "string"
+        }
+      ]
+order: 1000

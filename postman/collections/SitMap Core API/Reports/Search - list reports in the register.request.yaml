@@ -1,0 +1,44 @@
+$kind: http-request
+name: Search / list reports in the register
+description: |
+  Lists reports within the caller's authorized scope. Results are filtered
+  server-side by clearance and allowed layers; a caller never sees records
+  outside their scope. Counts describe reports, not distinct incidents.
+url: "{{baseUrl}}/reports?status=assessed&layer=string&criticality=routine&anchor_kind=unplaced&q=string&limit=50&cursor=string"
+method: GET
+headers:
+  Accept: application/json
+queryParams:
+  - key: status
+    value: assessed
+    disabled: false
+    description: Filter by register state.
+  - key: layer
+    value: string
+    disabled: false
+    description: Filter by report-layer grouping.
+  - key: criticality
+    value: routine
+    disabled: false
+  - key: anchor_kind
+    value: unplaced
+    disabled: false
+    description: Filter by location anchor kind.
+  - key: q
+    value: string
+    disabled: false
+    description: Free-text search over original message text.
+  - key: limit
+    value: "50"
+    disabled: false
+  - key: cursor
+    value: string
+    disabled: false
+    description: Opaque pagination cursor from a previous response.
+auth:
+  type: bearer
+  credentials:
+    token: "{{bearerToken}}"
+settings: {}
+examples: ./.resources/Search - list reports in the register.resources/examples
+order: 2000

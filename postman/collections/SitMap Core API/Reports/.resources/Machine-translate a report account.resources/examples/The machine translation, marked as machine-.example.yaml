@@ -1,0 +1,42 @@
+$kind: http-example
+name: The machine translation, marked as machine.
+request:
+  url: "{{baseUrl}}/reports/:reportId/translations/machine"
+  method: POST
+  headers:
+    - key: Authorization
+      value: Bearer <token>
+      description: "Added as a part of security scheme: bearer"
+    - key: Accept
+      value: application/json
+  pathVariables:
+    - key: reportId
+      value: rep_01f1c4d90ab34e21b7c8d9e0
+      disabled: false
+      description: (Required) Stable identifier of a report (not a revision).
+  body:
+    type: json
+    content: |-
+      {
+        "language": "ar",
+        "store": false
+      }
+response:
+  statusCode: 200
+  statusText: OK
+  headers:
+    X-Audit-Id: string
+    Content-Type: application/json
+  body:
+    type: json
+    content: |-
+      {
+        "report_id": "rep_2c9b89be187596ca7a59d10a",
+        "language": "ar",
+        "text": "string",
+        "is_translation": true,
+        "translator": "string",
+        "simulated": true,
+        "stored": false
+      }
+order: 1000

@@ -1,0 +1,31 @@
+# SitMap Core API — a minimal owner-server deployment.
+#
+# The API is self-contained. Every model / OCR / embedding / translation service
+# and every static asset origin is optional: leave its environment variable unset
+# and the API reports that capability `not_configured` (see GET /api/v1/server/capabilities)
+# rather than failing. Set the ones the owner server provides.
+#
+# This is a starting point, not a production topology: the in-memory stores lose
+# data on restart until the Gate G1 data-store decision is implemented.
+
+services:
+  sitmap-api:
+    build: .
+    image: sitmap-core-api:local
+    restart: unless-stopped
+    ports:
+      - '8080:8080'
+    environment:
+      PORT: '8080'
+      # --- External services (unset => that capability is not_configured) ---
+      # SITMAP_AI_BASE_URL: 'http://model-host:11434/v1'
+      # SITMAP_AI_API_KEY: ''
+      # SITMAP_EMBEDDING_BASE_URL: 'http://embed-host:11434/v1'
+      # SITMAP_OCR_BASE_URL: 'http://ocr-host:9000'
+      # SITMAP_TRANSLATION_BASE_URL: 'http://mt-host:5000'
+      # SITMAP_DATASTORE_URL: 'http://datastore:5432'
+      # --- Static asset origins published to the dashboard ---
+      # SITMAP_MAP_TILES_URL: 'http://owner.example/tiles/{z}/{x}/{y}.png'
+      # SITMAP_MAP_STYLE_URL: 'http://owner.example/styles/sitmap.json'
+      # SITMAP_SPRITES_URL: 'http://owner.example/sprites/sitmap'
+      # SITMAP_FONTS_URL: 'http://owner.example/fonts'

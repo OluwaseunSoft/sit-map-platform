@@ -1,0 +1,54 @@
+$kind: http-example
+name: |
+  The caller is authenticated but not permitted. The `code` names the exact
+  denial reason so clients can present a correct, non-bypassable message.
+request:
+  url: "{{baseUrl}}/rfis/:rfiId/answer"
+  method: POST
+  headers:
+    - key: Authorization
+      value: Bearer <token>
+      description: "Added as a part of security scheme: bearer"
+    - key: Accept
+      value: application/json
+  pathVariables:
+    - key: rfiId
+      value: rfi_01f1c4d90ab34e21b7c8d9a2
+      disabled: false
+      description: (Required) Identifier of a Request For Information.
+  body:
+    type: json
+    content: |-
+      {
+        "response": "string",
+        "confidence": "high",
+        "gaps": "string",
+        "sources": [
+          {
+            "report_id": "rep_fd9309364666a86e78018bb1",
+            "revision": 7931,
+            "relationship": "supporting"
+          },
+          {
+            "report_id": "rep_e8d448e55b076a1108f41ba3",
+            "revision": 8697,
+            "relationship": "conflicting"
+          }
+        ]
+      }
+response:
+  statusCode: 403
+  statusText: Forbidden
+  headers:
+    Content-Type: application/json
+  body:
+    type: json
+    content: |-
+      {
+        "type": "https://sitmap.local/problems/permission-denied",
+        "title": "Permission denied",
+        "status": 403,
+        "code": "permission_denied",
+        "detail": "This role lacks the report.ingest permission."
+      }
+order: 3000

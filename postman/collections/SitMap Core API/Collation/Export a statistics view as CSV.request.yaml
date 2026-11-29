@@ -1,0 +1,33 @@
+$kind: http-request
+description: |
+  Renders the same computed view as CSV, one row per count, including the
+  contributing report ids so every number can be traced back to its
+  evidence. The same filters and scope rules apply as for reading the view.
+url: "{{baseUrl}}/stats/evidence_quality/export"
+method: GET
+headers:
+  Accept: text/csv
+queryParams: {}
+auth:
+  type: bearer
+  credentials:
+    token: "{{bearerToken}}"
+settings: {}
+examples: ./.resources/Export a statistics view as CSV.resources/examples
+order: 6000
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test('statistics export responds 200 as CSV', () => {
+        pm.response.to.have.status(200);
+        pm.expect(pm.response.headers.get('Content-Type')).to.include('text/csv');
+      });
+
+      const body = pm.response.text();
+      pm.test('the CSV has a header row naming what each column is', () => {
+        pm.expect(body.split('\n')[0]).to.eql('field,key,count,report_ids');
+      });
+      pm.test('every number is traceable to its contributing reports', () => {
+        pm.expect(body).to.match(/report_ids/);
+      });

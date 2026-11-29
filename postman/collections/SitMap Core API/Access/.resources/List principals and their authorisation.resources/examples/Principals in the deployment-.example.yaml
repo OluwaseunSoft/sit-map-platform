@@ -1,0 +1,63 @@
+$kind: http-example
+name: Principals in the deployment.
+request:
+  url: "{{baseUrl}}/access/principals"
+  method: GET
+  headers:
+    - key: Authorization
+      value: Bearer <token>
+      description: "Added as a part of security scheme: bearer"
+    - key: Accept
+      value: application/json
+  body:
+    type: text
+    content: ""
+response:
+  statusCode: 200
+  statusText: OK
+  headers:
+    Content-Type: application/json
+  body:
+    type: json
+    content: |-
+      [
+        {
+          "id": "usr_i54lfy2",
+          "display_name": "string",
+          "roles": [
+            "string",
+            "string"
+          ],
+          "active": true,
+          "org_id": "string",
+          "clearance": "PUBLIC",
+          "allowed_layers": [
+            "string",
+            "string"
+          ],
+          "permissions": [
+            "string",
+            "string"
+          ]
+        },
+        {
+          "id": "usr_dpjd",
+          "display_name": "string",
+          "roles": [
+            "string",
+            "string"
+          ],
+          "active": false,
+          "org_id": "string",
+          "clearance": "PUBLIC",
+          "allowed_layers": [
+            "string",
+            "string"
+          ],
+          "permissions": [
+            "string",
+            "string"
+          ]
+        }
+      ]
+order: 1000

@@ -1,0 +1,41 @@
+$kind: http-request
+name: Change a principal's roles, permissions, clearance or layer scope
+description: |
+  Takes effect on the principal's next call, because the server re-reads
+  the authorisation store rather than trusting the token's claims. A change
+  that would deactivate the caller's own principal is refused, so an
+  administrator cannot lock themselves out.
+url: "{{baseUrl}}/access/principals/usr_analyst_dev"
+method: PUT
+headers:
+  Content-Type: application/json
+  Accept: application/json
+body:
+  type: json
+  content: |-
+      {
+        "display_name": "Analyst (Dev) — reviewed"
+      }
+auth:
+  type: bearer
+  credentials:
+    token: "{{adminToken}}"
+settings: {}
+examples: ./.resources/Change a principal's roles, permissions, clearance or layer scop.resources/examples
+order: 3000
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test('the change is an explicit decision (200 or a typed 409)', () => {
+        pm.expect([200, 409]).to.include(pm.response.code);
+      });
+      if (pm.response.code === 200) {
+        const body = pm.response.json();
+        pm.test('the change is reflected in the stored principal', () => {
+          pm.expect(body.display_name).to.contain('Analyst');
+        });
+        pm.test('the change is audited', () => {
+          pm.expect(pm.response.headers.has('X-Audit-Id')).to.be.true;
+        });
+      }

@@ -1,0 +1,44 @@
+$kind: http-example
+name: The stored role.
+request:
+  url: "{{baseUrl}}/access/roles/:roleName"
+  method: PUT
+  headers:
+    - key: Authorization
+      value: Bearer <token>
+      description: "Added as a part of security scheme: bearer"
+    - key: Accept
+      value: application/json
+  pathVariables:
+    - key: roleName
+      value: analyst
+      disabled: false
+      description: (Required) Name of a role.
+  body:
+    type: json
+    content: |-
+      {
+        "description": "string",
+        "permissions": [
+          "string",
+          "string"
+        ]
+      }
+response:
+  statusCode: 200
+  statusText: OK
+  headers:
+    X-Audit-Id: string
+    Content-Type: application/json
+  body:
+    type: json
+    content: |-
+      {
+        "name": "zr662i",
+        "description": "string",
+        "permissions": [
+          "string",
+          "string"
+        ]
+      }
+order: 1000

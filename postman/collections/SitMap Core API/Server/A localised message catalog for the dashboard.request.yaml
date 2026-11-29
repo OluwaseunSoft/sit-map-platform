@@ -1,0 +1,36 @@
+$kind: http-request
+description: |
+  Returns the server-side message catalog for a locale, localising UI
+  labels and error text so they are not hard-coded in the client. Dashboard
+  locale is independent of report language; `base_direction` is a UI-shell
+  hint, while report bodies carry their own direction and alignment.
+url: "{{baseUrl}}/i18n/ar"
+method: GET
+headers:
+  Accept: application/json
+auth:
+  type: bearer
+  credentials:
+    token: "{{bearerToken}}"
+settings: {}
+examples: ./.resources/A localised message catalog for the dashboard.resources/examples
+order: 3000
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test('message catalog read with 200', () => {
+        pm.response.to.have.status(200);
+      });
+
+      const body = pm.response.json();
+
+      pm.test('the Arabic catalog declares right-to-left base direction', () => {
+        pm.expect(body.locale).to.eql('ar');
+        pm.expect(body.base_direction).to.eql('rtl');
+      });
+
+      pm.test('the catalog carries localised labels and error messages', () => {
+        pm.expect(body.messages['nav.reports']).to.be.a('string').and.not.empty;
+        pm.expect(body.messages['error.permission_denied']).to.be.a('string').and.not.empty;
+      });

@@ -1,0 +1,81 @@
+$kind: http-request
+description: |
+  Generates a draft of one of the five summary types, or of one of the
+  three dedicated formats (`intelligence_assessment_report`,
+  `incident_report`, `rfi_answer`). A draft is **not** an approved product
+  and never implies approval.
+
+  A dedicated format requires a `question` — the analytical question or
+  incident the document answers — and renders the distinct document its
+  name promises. It is deliberately not inferred from the five summary
+  types: choosing the format is the caller's decision, and each format
+  makes a different claim.
+
+  The product pins the source reports it was generated from, by id and
+  revision, so approval can later detect that the underlying evidence has
+  changed. Built-in exports are Markdown and JSON only.
+url: "{{baseUrl}}/products"
+method: POST
+headers:
+  Content-Type: application/json
+  Accept: application/json
+body:
+  type: json
+  content: |-
+      {
+        "type": "daily_sitrep",
+        "scope": {
+          "period_start": "2026-11-01T00:00:00Z",
+          "period_end": "2026-11-30T23:59:59Z",
+          "layer": "{{reporterLayer}}"
+        }
+      }
+auth:
+  type: bearer
+  credentials:
+    token: "{{bearerToken}}"
+settings: {}
+examples: ./.resources/Generate a draft intelligence product from reviewed evidence.resources/examples
+order: 1000
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test('product draft generated with 201', () => {
+        pm.response.to.have.status(201);
+      });
+
+      pm.test('product generation is audited', () => {
+        pm.expect(pm.response.headers.has('X-Audit-Id')).to.be.true;
+      });
+
+      const body = pm.response.json();
+
+      pm.test('a generated product is a draft and never implies approval', () => {
+        pm.expect(body.status).to.eql('draft');
+        pm.expect(body.approved).to.eql(false);
+        pm.expect(body).to.not.have.property('approved_by');
+      });
+
+      pm.test('a draft pins the evidence it was generated from', () => {
+        pm.expect(body.pinned_reports).to.be.an('array').with.length.greaterThan(0);
+        pm.expect(body.pinned_reports[0].report_id).to.be.a('string');
+        pm.expect(body.pinned_reports[0].revision).to.be.a('number');
+      });
+
+      pm.test('a fresh draft is not stale', () => {
+        pm.expect(body.stale).to.eql(false);
+      });
+
+      pm.test('the evidence section states its count limitation honestly', () => {
+        const ev = body.sections.find(s => s.heading === 'Evidence and scope');
+        pm.expect(ev).to.be.an('object');
+        pm.expect(ev.content).to.contain('Reports in scope:');
+        const lim = body.sections.find(s => s.heading === 'Limitations');
+        pm.expect(lim.content).to.match(/not distinct incidents or unique persons/i);
+      });
+
+      if (body.id) {
+        pm.environment.set('productId', body.id);
+        pm.environment.set('productVersion', String(body.version));
+      }

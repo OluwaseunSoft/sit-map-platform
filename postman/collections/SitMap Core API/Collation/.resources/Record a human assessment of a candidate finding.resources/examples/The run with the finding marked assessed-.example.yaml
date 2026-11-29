@@ -1,0 +1,202 @@
+$kind: http-example
+name: The run with the finding marked assessed.
+request:
+  url: "{{baseUrl}}/collation-runs/:runId/findings/:findingId/assessment"
+  method: PUT
+  headers:
+    - key: Authorization
+      value: Bearer <token>
+      description: "Added as a part of security scheme: bearer"
+    - key: Accept
+      value: application/json
+  pathVariables:
+    - key: runId
+      value: col_01f1c4d90ab34e21b7c8d9a1
+      disabled: false
+      description: (Required) Identifier of a collation run.
+    - key: findingId
+      value: cnd_0001
+      disabled: false
+      description: (Required) Identifier of a candidate finding within a collation run.
+  body:
+    type: json
+    content: |-
+      {
+        "note": "string"
+      }
+response:
+  statusCode: 200
+  statusText: OK
+  headers:
+    X-Audit-Id: string
+    Content-Type: application/json
+  body:
+    type: json
+    content: |-
+      {
+        "id": "col_643a3d618a2c1ee97d5b7428",
+        "status": "computed",
+        "current": {
+          "period": {
+            "period_start": "1950-04-26T04:32:37.732Z",
+            "period_end": "1956-09-05T04:06:55.320Z"
+          },
+          "total": 3492,
+          "by_layer": [
+            {
+              "key": "string",
+              "count": 5658,
+              "report_ids": [
+                "rep_03e35bfee21f42aba4d2f222",
+                "rep_ca057ac4c615d9f10aea48d5"
+              ]
+            },
+            {
+              "key": "string",
+              "count": 4292,
+              "report_ids": [
+                "rep_6ce243e5bc6047afefcd740d",
+                "rep_4c6272cc1369f3765b133e54"
+              ]
+            }
+          ],
+          "by_criticality": [
+            {
+              "key": "string",
+              "count": 7957,
+              "report_ids": [
+                "rep_588487cac9fa46688cff448c",
+                "rep_cfc3d657142234fdd047c61b"
+              ]
+            },
+            {
+              "key": "string",
+              "count": 9444,
+              "report_ids": [
+                "rep_649426fafc8b530e3e9b3d96",
+                "rep_82b7c0ae925e9c9b5e364810"
+              ]
+            }
+          ],
+          "by_anchor_kind": [
+            {
+              "key": "string",
+              "count": 7963,
+              "report_ids": [
+                "rep_f7a6a5f0b94c3f157d407196",
+                "rep_038a471e362d36882018bb19"
+              ]
+            },
+            {
+              "key": "string",
+              "count": 5173,
+              "report_ids": [
+                "rep_478221997476ad441000d510",
+                "rep_7078ddaa51b89adea330a6d3"
+              ]
+            }
+          ]
+        },
+        "preceding": {
+          "period": {
+            "period_start": "2000-10-27T08:41:10.603Z",
+            "period_end": "1953-12-22T00:20:04.027Z"
+          },
+          "total": 875,
+          "by_layer": [
+            {
+              "key": "string",
+              "count": 7602,
+              "report_ids": [
+                "rep_31e9975ebc0cc9f564497a14",
+                "rep_b1aa28f6acb2703ca9ab8b83"
+              ]
+            },
+            {
+              "key": "string",
+              "count": 8788,
+              "report_ids": [
+                "rep_8ead8088b6119b5b03dc4b87",
+                "rep_ac2975e3e9695e4c4123b7ec"
+              ]
+            }
+          ],
+          "by_criticality": [
+            {
+              "key": "string",
+              "count": 3602,
+              "report_ids": [
+                "rep_4b5a311ab8be4e969240ca37",
+                "rep_a1b32d7821adf6ea075f69c8"
+              ]
+            },
+            {
+              "key": "string",
+              "count": 8815,
+              "report_ids": [
+                "rep_b311de2559867616a392e9d0",
+                "rep_8fcca3820dc38fbdce584fef"
+              ]
+            }
+          ],
+          "by_anchor_kind": [
+            {
+              "key": "string",
+              "count": 4188,
+              "report_ids": [
+                "rep_d4943a344c0717d7f3a28bd0",
+                "rep_20268c9fab2c5b7bc8e41fd0"
+              ]
+            },
+            {
+              "key": "string",
+              "count": 5141,
+              "report_ids": [
+                "rep_cade65f8a049aa35375bf691",
+                "rep_e697522111ea523a7460dfbe"
+              ]
+            }
+          ]
+        },
+        "changes": [
+          {
+            "key": "string",
+            "current": 7145,
+            "preceding": 3659,
+            "delta": 384
+          },
+          {
+            "key": "string",
+            "current": 7744,
+            "preceding": 6774,
+            "delta": 5649
+          }
+        ],
+        "candidate_findings": [
+          {
+            "id": "string",
+            "rule": "string",
+            "statement": "string",
+            "assessed": true,
+            "assessed_by": "string",
+            "assessed_at": "1970-05-09T13:34:30.608Z",
+            "note": "string"
+          },
+          {
+            "id": "string",
+            "rule": "string",
+            "statement": "string",
+            "assessed": false,
+            "assessed_by": "string",
+            "assessed_at": "2015-07-04T06:52:09.444Z",
+            "note": "string"
+          }
+        ],
+        "limitations": [
+          "string",
+          "string"
+        ],
+        "created_at": "2025-07-04T17:25:54.968Z",
+        "layer": "string"
+      }
+order: 1000

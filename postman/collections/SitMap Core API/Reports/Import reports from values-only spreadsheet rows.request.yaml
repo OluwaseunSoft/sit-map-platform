@@ -1,0 +1,75 @@
+$kind: http-request
+description: |
+  Intake path for validated spreadsheet rows. The caller submits the sheet
+  as **values only** — CSV text with no formulas, macros or embedded
+  objects — because a spreadsheet is a transport format here, not a place
+  to execute logic.
+
+  Rows are validated and mapped **independently**, and the response reports
+  a **per-row outcome**: a bad row does not discard the good ones. This is
+  the recovery property — an operator can fix the failing rows and re-import
+  them without redoing the whole sheet.
+
+  `dry_run: true` validates and maps every row without writing anything, so
+  a sheet can be checked before it is committed. Duplicate rows are reported
+  as failures for that row (`duplicate_report`), never silently merged.
+
+  Every imported row enters the register `pending` and unplaced, exactly as
+  manual intake does. Import never implies approval.
+url: "{{baseUrl}}/reports/import-excel"
+method: POST
+headers:
+  Content-Type: application/json
+  Accept: application/json
+body:
+  type: json
+  content: |-
+      {
+        "sheet": "source_category,original_text,sender,event_time,layer,criticality,classification,reliability,credibility\nfield_report,Imported account one,import-src-a,2026-11-24T07:10:00Z,{{reporterLayer}},priority,INTERNAL,C,3\nfield_report,Imported account two,import-src-b,2026-11-24T08:10:00Z,{{reporterLayer}},routine,INTERNAL,D,4\nnot_a_category,Bad row,import-src-bad,2026-11-24T09:10:00Z,{{reporterLayer}},priority,INTERNAL,C,3",
+        "dry_run": false
+      }
+auth:
+  type: bearer
+  credentials:
+    token: "{{bearerToken}}"
+settings: {}
+examples: ./.resources/Import reports from values-only spreadsheet rows.resources/examples
+order: 3000
+scripts:
+  - type: beforeRequest
+    language: text/javascript
+    code: |-
+      // Repeatable runs: stamp unique senders so the duplicate check does not
+      // reject a second run against the same register.
+      const runId = `${Date.now()}-${Math.floor(Math.random() * 100000)}`;
+      const body = JSON.parse(pm.request.body.raw);
+      body.sheet = body.sheet.replaceAll('import-src-a', `import-src-a-${runId}`)
+                             .replaceAll('import-src-b-', `import-src-b-${runId}-`);
+      pm.request.body.raw = JSON.stringify(body);
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test('import responds 200 and is audited', () => {
+        pm.response.to.have.status(200);
+        pm.expect(pm.response.headers.has('X-Audit-Id')).to.be.true;
+      });
+
+      const body = pm.response.json();
+
+      pm.test('a bad row does not discard the good ones (per-row outcome)', () => {
+        pm.expect(body.imported).to.be.greaterThan(0);
+        pm.expect(body.failed).to.be.greaterThan(0);
+        pm.expect(body.rows.length).to.eql(body.imported + body.failed);
+      });
+
+      pm.test('every failed row names a field-level reason', () => {
+        body.rows.filter(r => r.outcome === 'failed').forEach(r => {
+          pm.expect(r.errors).to.be.an('array').with.length.greaterThan(0);
+          pm.expect(r.errors[0].field).to.be.a('string').and.not.empty;
+        });
+      });
+
+      pm.test('the header is reported so a caller can confirm the mapping', () => {
+        pm.expect(body.header).to.include('original_text');
+        pm.expect(body.header).to.include('credibility');
+      });

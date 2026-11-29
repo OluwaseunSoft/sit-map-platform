@@ -1,0 +1,58 @@
+$kind: http-request
+description: |
+  Adds a polygon or text label to the overlay. A polygon requires at least
+  three positions. Coordinates are stored as given; no snapping or
+  simplification is applied, so what an analyst drew is what others see.
+url: "{{baseUrl}}/overlays/{{overlayLayerId}}/objects"
+method: POST
+headers:
+  Content-Type: application/json
+  Accept: application/json
+body:
+  type: json
+  content: |-
+      {
+        "kind": "polygon",
+        "positions": [
+          {
+            "latitude": 30.1,
+            "longitude": 19.2
+          },
+          {
+            "latitude": 30.3,
+            "longitude": 19.2
+          },
+          {
+            "latitude": 30.3,
+            "longitude": 19.5
+          }
+        ]
+      }
+auth:
+  type: bearer
+  credentials:
+    token: "{{bearerToken}}"
+settings: {}
+examples: ./.resources/Add a geometric object to an overlay layer.resources/examples
+order: 2000
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test('object added with 201', () => {
+        pm.response.to.have.status(201);
+      });
+
+      const body = pm.response.json();
+
+      pm.test('a polygon keeps its vertices in draw order, unsnapped', () => {
+        pm.expect(body.objects).to.be.an('array').with.length(1);
+        const obj = body.objects[0];
+        pm.expect(obj.kind).to.eql('polygon');
+        pm.expect(obj.positions).to.have.length(3);
+        pm.expect(obj.positions[0]).to.eql({ latitude: 30.1, longitude: 19.2 });
+      });
+
+      if (body.objects && body.objects[0]) {
+        pm.environment.set('overlayObjectId', body.objects[0].id);
+      }

@@ -1,0 +1,54 @@
+$kind: http-request
+description: |
+  Validates a set of candidate catalog entries against the agreed edition,
+  returning a per-entry result with a reason for each invalid one.
+url: "{{baseUrl}}/symbols/catalog/validate"
+method: POST
+headers:
+  Content-Type: application/json
+  Accept: application/json
+body:
+  type: json
+  content: |-
+      {
+        "entries": [
+          {
+            "id": "sample-valid",
+            "label": "Sample unit",
+            "sidc": "1603100012PB001211"
+          },
+          {
+            "id": "sample-bad",
+            "label": "Malformed",
+            "sidc": "not-a-sidc"
+          }
+        ]
+      }
+auth:
+  type: bearer
+  credentials:
+    token: "{{bearerToken}}"
+settings: {}
+examples: ./.resources/Validate a candidate symbol catalog.resources/examples
+order: 5000
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test('catalog validation responds 200', () => {
+        pm.response.to.have.status(200);
+      });
+
+      const body = pm.response.json();
+
+      pm.test('each entry gets a verdict and invalid ones name a reason', () => {
+        pm.expect(body.entries).to.be.an('array').with.length.greaterThan(0);
+        body.entries.forEach(e => {
+          pm.expect(e.valid).to.be.a('boolean');
+          if (!e.valid) pm.expect(e.reason).to.be.a('string').and.not.empty;
+        });
+      });
+
+      pm.test('the counts agree with the per-entry verdicts', () => {
+        pm.expect(body.valid_count + body.invalid_count).to.eql(body.entries.length);
+      });

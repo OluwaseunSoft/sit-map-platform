@@ -1,0 +1,634 @@
+/* SitMap dashboard SPA — no build step, no dependencies.
+ *
+ * It talks only to the same-origin API. Everything it shows is what the server
+ * authorises for the signed-in principal: when a call is denied it renders the
+ * typed problem `code`, never a guess at why.
+ *
+ * Two settings are deliberately kept independent, per plan D6:
+ *   - dashboard locale (en/ar) drives document direction and localised text;
+ *   - content alignment (left/right) is applied on its own, never inferred from
+ *     direction. Report bodies and tables keep an LTR base regardless.
+ */
+'use strict';
+
+const API = '/api/v1';
+
+const state = {
+  token: sessionStorage.getItem('sitmap.token') || null,
+  session: null,
+  locale: localStorage.getItem('sitmap.locale') || 'en',
+  alignment: localStorage.getItem('sitmap.alignment') || 'right',
+  catalog: null,
+  view: 'reports',
+};
+
+// ---------------------------------------------------------------------------
+// Small DOM + API helpers
+// ---------------------------------------------------------------------------
+
+function h(tag, props, ...children) {
+  const el = document.createElement(tag);
+  for (const [k, v] of Object.entries(props || {})) {
+    if (k === 'class') el.className = v;
+    else if (k === 'html') el.innerHTML = v;
+    else if (k === 'text') el.textContent = v;
+    else if (k.startsWith('on') && typeof v === 'function') el.addEventListener(k.slice(2), v);
+    else if (v !== null && v !== undefined && v !== false) el.setAttribute(k, v === true ? '' : String(v));
+  }
+  for (const child of children.flat()) {
+    if (child === null || child === undefined || child === false) continue;
+    el.append(child.nodeType ? child : document.createTextNode(String(child)));
+  }
+  return el;
+}
+
+function clear(node) {
+  while (node.firstChild) node.removeChild(node.firstChild);
+}
+
+class ApiProblem extends Error {
+  constructor(status, problem) {
+    super(problem && problem.title ? problem.title : `HTTP ${status}`);
+    this.status = status;
+    this.problem = problem || { code: 'internal_error' };
+  }
+}
+
+async function api(path, { method = 'GET', body } = {}) {
+  const res = await fetch(`${API}${path}`, {
+    method,
+    headers: {
+      ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}),
+      ...(state.token ? { Authorization: `Bearer ${state.token}` } : {}),
+    },
+    ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
+  });
+  const text = await res.text();
+  let parsed;
+  try {
+    parsed = text ? JSON.parse(text) : undefined;
+  } catch {
+    parsed = text;
+  }
+  if (!res.ok) throw new ApiProblem(res.status, typeof parsed === 'object' ? parsed : undefined);
+  return parsed;
+}
+
+function can(permission) {
+  return !!state.session && state.session.access.permissions.includes(permission);
+}
+
+/** Localised string from the server catalog; falls back to the key. */
+function t(key) {
+  return (state.catalog && state.catalog.messages[key]) || key;
+}
+
+function problemPanel(err) {
+  if (err instanceof ApiProblem) {
+    return h('div', { class: 'problem' },
+      h('div', {}, h('span', { class: 'code' }, err.problem.code), ` — ${err.problem.title || ''}`),
+      err.problem.detail ? h('div', { class: 'muted' }, err.problem.detail) : null,
+      Array.isArray(err.problem.errors) && err.problem.errors.length
+        ? h('ul', { class: 'plain' }, err.problem.errors.map((e) => h('li', {}, `${e.field}: ${e.message}`)))
+        : null,
+    );
+  }
+  return h('div', { class: 'problem' }, String(err && err.message ? err.message : err));
+}
+
+// ---------------------------------------------------------------------------
+// Locale & shell
+// ---------------------------------------------------------------------------
+
+async function loadCatalog() {
+  state.catalog = await api(`/i18n/${state.locale}`);
+  const html = document.documentElement;
+  html.lang = state.locale;
+  html.dir = state.catalog.base_direction; // document direction from the catalog…
+  document.body.classList.toggle('align-right', state.alignment === 'right');
+  document.body.classList.toggle('align-left', state.alignment === 'left');
+}
+
+function localizeStatic() {
+  for (const el of document.querySelectorAll('[data-i18n]')) {
+    el.textContent = t(el.getAttribute('data-i18n'));
+  }
+}
+
+const VIEWS = [
+  { id: 'reports', label: 'nav.reports' },
+  { id: 'map', label: 'nav.overlays' },
+  { id: 'products', label: 'nav.products' },
+  { id: 'rfis', label: 'nav.rfis' },
+  { id: 'dashboards', label: 'ui.dashboards' },
+  { id: 'settings', label: 'nav.settings' },
+  { id: 'server', label: 'ui.server' },
+];
+
+function renderNav() {
+  const nav = document.getElementById('nav');
+  clear(nav);
+  for (const v of VIEWS) {
+    nav.append(h('button', {
+      type: 'button',
+      'aria-current': state.view === v.id ? 'page' : null,
+      onclick: () => { state.view = v.id; renderNav(); renderView(); },
+    }, t(v.label)));
+  }
+}
+
+function renderShell() {
+  document.getElementById('principal').textContent =
+    `${state.session.user.display_name} · ${state.session.access.clearance}`;
+  document.getElementById('locale').value = state.locale;
+  document.getElementById('alignment').value = state.alignment;
+  localizeStatic();
+  renderNav();
+}
+
+// ---------------------------------------------------------------------------
+// Views
+// ---------------------------------------------------------------------------
+
+let currentReportId = null;
+
+async function renderView() {
+  const main = document.getElementById('main');
+  clear(main);
+  try {
+    if (state.view === 'reports') await viewReports(main);
+    else if (state.view === 'map') await viewMap(main);
+    else if (state.view === 'products') await viewProducts(main);
+    else if (state.view === 'rfis') await viewRfis(main);
+    else if (state.view === 'dashboards') await viewDashboards(main);
+    else if (state.view === 'settings') await viewSettings(main);
+    else if (state.view === 'server') await viewServer(main);
+  } catch (err) {
+    main.append(problemPanel(err));
+  }
+}
+
+async function viewReports(main) {
+  if (currentReportId) return viewReportDetail(main, currentReportId);
+
+  const { items: reports } = await api('/reports?limit=50');
+  const panel = h('div', { class: 'panel' },
+    h('h2', {}, t('nav.reports')),
+    h('p', { class: 'muted' }, `${reports.length} ${t('ui.inScope')}`),
+  );
+  const table = h('table', {},
+    h('thead', {}, h('tr', {},
+      h('th', {}, t('report.revision')),
+      h('th', {}, t('ui.id')),
+      h('th', {}, t('report.classification')),
+      h('th', {}, t('report.reliability')),
+      h('th', {}, t('report.credibility')),
+      h('th', {}, t('ui.status')),
+      h('th', {}, t('report.location')),
+    )),
+  );
+  const tbody = h('tbody', {});
+  if (reports.length === 0) {
+    tbody.append(h('tr', {}, h('td', { colspan: '7', class: 'muted' }, t('ui.noReports'))));
+  }
+  for (const r of reports) {
+    const loc = r.location && r.location.kind !== 'unplaced'
+      ? `${r.location.place_name || ''} ${r.location.latitude ?? ''}${r.location.longitude !== undefined ? ', ' + r.location.longitude : ''}`.trim()
+      : t('ui.unplaced');
+    tbody.append(h('tr', { onclick: () => { currentReportId = r.id; renderView(); } },
+      h('td', {}, `r${r.revision}`),
+      h('td', {}, r.id),
+      h('td', {}, r.handling.classification),
+      h('td', {}, r.handling.reliability),
+      h('td', {}, r.handling.credibility),
+      h('td', {}, h('span', { class: `badge ${r.status === 'published' ? 'pub' : 'pending'}` }, r.status)),
+      h('td', {}, loc),
+    ));
+  }
+  table.append(tbody);
+  panel.append(table);
+  main.append(panel);
+}
+
+async function viewReportDetail(main, id) {
+  const report = await api(`/reports/${id}`);
+  const back = h('button', { class: 'ghost', onclick: () => { currentReportId = null; renderView(); } }, `← ${t('nav.reports')}`);
+
+  const provenance = h('div', { class: 'panel' },
+    h('h2', {}, `${t('nav.reports')} · ${report.id}`),
+    h('div', { class: 'grid' },
+      stat(t('report.classification'), report.handling.classification),
+      stat(t('report.reliability'), report.handling.reliability),
+      stat(t('report.credibility'), report.handling.credibility),
+      stat(t('report.revision'), `r${report.revision}`),
+      stat(t('ui.status'), report.status),
+      stat(t('ui.criticality'), report.handling.criticality),
+    ),
+    h('h3', {}, t('ui.original')),
+    h('pre', { class: 'render' }, report.provenance.original_text),
+  );
+  main.append(h('div', { class: 'row' }, back), provenance);
+
+  // --- Render: direction and alignment as independent controls ---
+  const renderPanel = h('div', { class: 'panel' }, h('h3', {}, t('ui.render')));
+  const dirSel = h('select', {}, h('option', { value: 'ltr' }, 'ltr'), h('option', { value: 'rtl' }, 'rtl'));
+  const alignSel = h('select', {}, h('option', { value: 'left' }, 'left'), h('option', { value: 'right' }, 'right'));
+  const langSel = h('select', {}, h('option', { value: 'en' }, 'en'), h('option', { value: 'ar' }, 'ar'));
+  alignSel.value = state.alignment;
+  const out = h('div', {});
+  const doRender = async () => {
+    clear(out);
+    try {
+      const r = await api(`/reports/${id}/render`, {
+        method: 'POST',
+        body: { base_direction: dirSel.value, alignment: alignSel.value, language: langSel.value, format: 'markdown' },
+      });
+      out.append(
+        h('div', { class: 'row' },
+          h('span', { class: 'badge' }, `${r.base_direction} · ${r.alignment}`),
+          h('span', { class: 'badge' }, r.is_translation ? t('report.translation.marked') : t('ui.original')),
+          h('span', { class: 'badge' }, `r${r.revision}`),
+        ),
+        h('pre', { class: 'render' }, r.body),
+        h('div', { class: 'muted' }, `${t('ui.isolated')}: ${r.isolated_spans.map((s) => `${s.kind}(${s.text})`).join(', ') || '—'}`),
+        h('ul', { class: 'plain' }, r.limitations.map((l) => h('li', { class: 'muted' }, l))),
+      );
+    } catch (err) {
+      out.append(problemPanel(err));
+    }
+  };
+  const renderBtn = h('button', { onclick: doRender }, t('ui.render'));
+  renderPanel.append(h('div', { class: 'row' },
+    labelled('base_direction', dirSel), labelled('alignment', alignSel), labelled('language', langSel), renderBtn,
+  ), out);
+  main.append(renderPanel);
+  if (can('report.read')) doRender();
+
+  // --- Translations ---
+  const trPanel = h('div', { class: 'panel' }, h('h3', {}, t('report.translation.marked')));
+  const trList = h('div', {});
+  const loadTr = async () => {
+    clear(trList);
+    try {
+      const tr = await api(`/reports/${id}/translations`);
+      if (tr.translations.length === 0) trList.append(h('p', { class: 'muted' }, t('ui.noTranslations')));
+      for (const x of tr.translations) {
+        trList.append(h('div', { class: 'stat' },
+          h('div', { class: 'k' }, `${x.language} · ${x.translator || 'human'} · r${x.source_revision}`),
+          h('div', {}, x.text),
+        ));
+      }
+    } catch (err) { trList.append(problemPanel(err)); }
+  };
+  trPanel.append(trList);
+  if (can('report.translate')) {
+    const lang = h('select', {}, h('option', { value: 'ar' }, 'ar'), h('option', { value: 'en' }, 'en'));
+    const text = h('textarea', { rows: '2' });
+    const addBtn = h('button', { onclick: async () => {
+      try {
+        await api(`/reports/${id}/translations`, { method: 'POST', body: { language: lang.value, text: text.value, translator: 'human:dev' } });
+        text.value = '';
+        await loadTr();
+      } catch (err) { trList.append(problemPanel(err)); }
+    } }, t('ui.addTranslation'));
+    trPanel.append(h('div', { class: 'row' }, lang, text), addBtn);
+  }
+  main.append(trPanel);
+  await loadTr();
+
+  // --- Location (operator) ---
+  if (can('location.edit')) {
+    const lat = h('input', { type: 'number', step: '0.0001', placeholder: 'latitude' });
+    const lon = h('input', { type: 'number', step: '0.0001', placeholder: 'longitude' });
+    const note = h('input', { placeholder: t('ui.basisNote') });
+    const save = h('button', { onclick: async () => {
+      try {
+        await api(`/reports/${id}/anchor`, { method: 'PUT', body: {
+          kind: 'exact', latitude: Number(lat.value), longitude: Number(lon.value), basis_note: note.value || 'set from dashboard',
+        } });
+        renderView();
+      } catch (err) { main.append(problemPanel(err)); }
+    } }, t('report.location'));
+    main.append(h('div', { class: 'panel' },
+      h('h3', {}, t('report.location')),
+      h('div', { class: 'row' }, labelled('latitude', lat), labelled('longitude', lon), labelled('basis_note', note), save),
+    ));
+  }
+}
+
+async function viewMap(main) {
+  const [overlays, resources] = await Promise.all([api('/overlays'), api('/presentation/resources')]);
+  const panel = h('div', { class: 'panel' },
+    h('h2', {}, t('nav.overlays')),
+    h('p', { class: 'muted' }, resources.map_tiles_url
+      ? `${t('ui.tiles')}: ${resources.map_tiles_url}`
+      : t('ui.noTiles')),
+  );
+
+  const { items: reports } = await api('/reports?limit=50');
+  const placed = reports.filter((r) => r.location && r.location.kind !== 'unplaced'
+    && typeof r.location.latitude === 'number' && typeof r.location.longitude === 'number');
+
+  const W = 1000;
+  const H = 420;
+  const svgNS = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(svgNS, 'svg');
+  svg.setAttribute('class', 'map');
+  svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+
+  // Equirectangular projection over a padded bounding box of everything shown.
+  const points = [];
+  for (const r of placed) points.push([r.location.longitude, r.location.latitude]);
+  for (const layer of overlays) for (const o of layer.objects) for (const p of o.positions) points.push([p.longitude, p.latitude]);
+  let minLon = -10, maxLon = 30, minLat = 20, maxLat = 40;
+  if (points.length) {
+    const lons = points.map((p) => p[0]);
+    const lats = points.map((p) => p[1]);
+    const padX = Math.max(1, (Math.max(...lons) - Math.min(...lons)) * 0.15);
+    const padY = Math.max(1, (Math.max(...lats) - Math.min(...lats)) * 0.15);
+    minLon = Math.min(...lons) - padX; maxLon = Math.max(...lons) + padX;
+    minLat = Math.min(...lats) - padY; maxLat = Math.max(...lats) + padY;
+  }
+  const px = (lon) => ((lon - minLon) / (maxLon - minLon)) * W;
+  const py = (lat) => H - ((lat - minLat) / (maxLat - minLat)) * H;
+
+  const add = (name, attrs) => {
+    const el = document.createElementNS(svgNS, name);
+    for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, v);
+    svg.append(el);
+    return el;
+  };
+
+  // Overlay objects (owner-scoped; another principal's layers are simply absent).
+  for (const layer of overlays) {
+    if (!layer.visible) continue;
+    for (const o of layer.objects) {
+      if (o.kind === 'polygon' && o.positions.length >= 2) {
+        add('polygon', {
+          points: o.positions.map((p) => `${px(p.longitude)},${py(p.latitude)}`).join(' '),
+          fill: 'rgba(76,141,255,0.12)', stroke: '#4c8dff', 'stroke-width': '1.5',
+        });
+      } else if (o.kind === 'text' && o.positions[0]) {
+        const tx = add('text', { x: px(o.positions[0].longitude), y: py(o.positions[0].latitude), fill: '#97a3b8', 'font-size': '12' });
+        tx.textContent = (o.text || '').slice(0, 40);
+      }
+    }
+  }
+  // Anchored reports: colour by classification.
+  const colour = { PUBLIC: '#35c48a', INTERNAL: '#4c8dff', CONFIDENTIAL: '#e0a33a', RESTRICTED: '#e0564a' };
+  placed.forEach((r, i) => {
+    add('circle', {
+      cx: px(r.location.longitude), cy: py(r.location.latitude), r: '5',
+      fill: colour[r.handling.classification] || '#97a3b8', stroke: '#0a0e17', 'stroke-width': '1',
+    });
+    const label = add('text', { x: px(r.location.longitude) + 8, y: py(r.location.latitude) + 4, fill: '#e6ecf5', 'font-size': '11' });
+    label.textContent = `r${i + 1}`;
+  });
+
+  panel.append(svg);
+  panel.append(h('p', { class: 'tile-note' }, t('ui.mapNote')));
+  main.append(panel);
+
+  const list = h('div', { class: 'panel' }, h('h3', {}, `${t('nav.overlays')} (${overlays.length})`));
+  if (overlays.length === 0) list.append(h('p', { class: 'muted' }, t('ui.noOverlays')));
+  const ul = h('ul', { class: 'plain' });
+  for (const layer of overlays) {
+    ul.append(h('li', {},
+      h('span', { class: `badge ${layer.visible ? 'pub' : 'pending'}` }, layer.visible ? t('overlay.visible') : t('overlay.hidden')),
+      ` ${layer.name} · ${layer.objects.length} ${t('ui.objects')}`,
+    ));
+  }
+  list.append(ul);
+  main.append(list);
+}
+
+async function viewProducts(main) {
+  const products = await api('/products');
+  const panel = h('div', { class: 'panel' }, h('h2', {}, t('nav.products')));
+  if (can('product.generate')) {
+    const type = h('select', {},
+      ...[ 'daily_sitrep', 'weekly_trends', 'selected_area_assessment', 'early_warning_bulletin', 'intelligence_gaps_register' ]
+        .map((x) => h('option', { value: x }, x)));
+    const gen = h('button', { onclick: async () => {
+      try {
+        await api('/products', { method: 'POST', body: { type: type.value, scope: { period_start: '2026-11-01T00:00:00Z', period_end: '2026-11-30T23:59:59Z', layer: 'training-libya' } } });
+        renderView();
+      } catch (err) { main.append(problemPanel(err)); }
+    } }, t('ui.generate'));
+    panel.append(h('div', { class: 'row' }, type, gen));
+  }
+  const table = h('table', {}, h('thead', {}, h('tr', {},
+    h('th', {}, 'id'), h('th', {}, 'type'), h('th', {}, t('ui.status')), h('th', {}, t('ui.approved')), h('th', {}, t('ui.actions')),
+  )));
+  const tbody = h('tbody', {});
+  if (products.length === 0) tbody.append(h('tr', {}, h('td', { colspan: '5', class: 'muted' }, t('ui.noProducts'))));
+  for (const p of products) {
+    const actions = [];
+    if (can('product.review')) actions.push(h('button', { class: 'ghost', onclick: async (e) => {
+      e.stopPropagation();
+      try { await api(`/products/${p.id}/review`, { method: 'PUT', body: { note: 'Reviewed from dashboard' } }); renderView(); }
+      catch (err) { main.append(problemPanel(err)); }
+    } }, t('ui.review')));
+    if (can('product.approve') && !p.approved) actions.push(h('button', { onclick: async (e) => {
+      e.stopPropagation();
+      try { await api(`/products/${p.id}/approve`, { method: 'POST', body: { version: p.version, note: 'Approved from dashboard' } }); renderView(); }
+      catch (err) { main.append(problemPanel(err)); }
+    } }, t('ui.approve')));
+    tbody.append(h('tr', {},
+      h('td', {}, p.id), h('td', {}, p.type),
+      h('td', {}, h('span', { class: `badge ${p.approved ? 'pub' : 'pending'}` }, p.status)),
+      h('td', {}, p.approved ? '✓' : '—'),
+      h('td', {}, h('div', { class: 'row' }, actions)),
+    ));
+  }
+  table.append(tbody);
+  panel.append(table);
+  main.append(panel);
+}
+
+async function viewRfis(main) {
+  const rfis = await api('/rfis');
+  const panel = h('div', { class: 'panel' }, h('h2', {}, t('nav.rfis')));
+  const ul = h('ul', { class: 'plain' });
+  if (rfis.length === 0) ul.append(h('li', { class: 'muted' }, t('ui.noRfis')));
+  for (const r of rfis) {
+    ul.append(h('li', {},
+      h('span', { class: `badge ${r.answer && r.answer.approved ? 'pub' : 'pending'}` }, r.answer ? (r.answer.approved ? 'approved' : 'answered') : r.status),
+      ` ${r.question}`,
+    ));
+  }
+  panel.append(ul);
+  main.append(panel);
+}
+
+async function viewDashboards(main) {
+  const [runs, stats] = await Promise.all([
+    api('/collation-runs'),
+    api('/stats/evidence_quality?layer=training-libya'),
+  ]);
+  const panel = h('div', { class: 'panel' }, h('h2', {}, t('ui.dashboards')));
+  panel.append(h('div', { class: 'grid' },
+    stat(t('ui.reportsInPeriod'), stats.total),
+    stat(t('ui.collationRuns'), runs.length),
+  ));
+  if (stats.reliability) {
+    panel.append(h('h3', {}, `${t('report.reliability')} (${t('ui.notProbabilities')})`));
+    const table = h('table', {}, h('thead', {}, h('tr', {}, h('th', {}, 'grade'), h('th', {}, t('ui.count')))));
+    const tb = h('tbody', {});
+    for (const row of stats.reliability) tb.append(h('tr', {}, h('td', {}, row.key), h('td', {}, row.count)));
+    table.append(tb);
+    panel.append(table);
+  }
+  main.append(panel);
+}
+
+async function viewSettings(main) {
+  const panel = h('div', { class: 'panel' }, h('h2', {}, t('nav.settings')));
+  let settings;
+  try {
+    settings = await api('/settings/display');
+  } catch (err) {
+    main.append(problemPanel(err));
+    return;
+  }
+  panel.append(h('p', { class: 'muted' }, `${t('ui.category')}: display`));
+  for (const [k, v] of Object.entries(settings.values)) {
+    panel.append(h('div', { class: 'stat' }, h('div', { class: 'k' }, k), h('div', {}, String(v))));
+  }
+  if (can('settings.write')) {
+    const align = h('select', {}, h('option', { value: 'left' }, 'left'), h('option', { value: 'right' }, 'right'));
+    align.value = settings.values.alignment || 'right';
+    const save = h('button', { onclick: async () => {
+      try {
+        const next = await api('/settings/display', { method: 'PUT', body: { values: { alignment: align.value } } });
+        state.alignment = next.values.alignment || align.value;
+        localStorage.setItem('sitmap.alignment', state.alignment);
+        document.body.classList.toggle('align-right', state.alignment === 'right');
+        renderShell();
+        renderView();
+      } catch (err) { main.append(problemPanel(err)); }
+    } }, t('ui.save'));
+    panel.append(h('div', { class: 'row' }, labelled('alignment', align), save));
+  }
+  main.append(panel);
+}
+
+async function viewServer(main) {
+  const [caps, resources] = await Promise.all([api('/server/capabilities'), api('/presentation/resources')]);
+  const panel = h('div', { class: 'panel' },
+    h('h2', {}, t('ui.server')),
+    h('p', { class: 'muted' }, `API ${caps.server.api_version} · ${caps.server.node_version} · up ${caps.server.uptime_seconds}s`),
+  );
+  const table = h('table', {}, h('thead', {}, h('tr', {},
+    h('th', {}, t('ui.capability')), h('th', {}, t('ui.state')), h('th', {}, t('ui.detail')),
+  )));
+  const tb = h('tbody', {});
+  const cls = (s) => (s === 'configured' ? 'pub' : s === 'in_memory' ? 'pending' : '');
+  for (const c of caps.capabilities) {
+    tb.append(h('tr', { style: 'cursor:default' },
+      h('td', {}, c.key),
+      h('td', {}, h('span', { class: `badge ${cls(c.state)}` }, c.state)),
+      h('td', { class: 'muted' }, c.detail),
+    ));
+  }
+  table.append(tb);
+  panel.append(table);
+  panel.append(h('h3', {}, t('ui.locales')), h('div', { class: 'row' }, resources.locales.map((l) => h('span', { class: 'badge' }, l))));
+  main.append(panel);
+}
+
+function stat(k, v) {
+  return h('div', { class: 'stat' }, h('div', { class: 'k' }, k), h('div', { class: 'v' }, String(v)));
+}
+function labelled(text, control) {
+  return h('div', { style: 'min-width:140px' }, h('label', {}, text), control);
+}
+
+// ---------------------------------------------------------------------------
+// Auth + boot
+// ---------------------------------------------------------------------------
+
+function showApp() {
+  document.getElementById('login').hidden = true;
+  document.getElementById('app').hidden = false;
+  renderShell();
+  renderView();
+}
+
+function showLogin() {
+  document.getElementById('app').hidden = true;
+  document.getElementById('login').hidden = false;
+  document.getElementById('login-error').hidden = true;
+}
+
+async function signIn(username, password) {
+  const session = await api('/auth/session', { method: 'POST', body: { username, password } });
+  state.token = session.token;
+  state.session = session;
+  sessionStorage.setItem('sitmap.token', session.token);
+  return session;
+}
+
+async function signOut() {
+  state.token = null;
+  state.session = null;
+  sessionStorage.removeItem('sitmap.token');
+  showLogin();
+}
+
+function wireShell() {
+  document.getElementById('locale').addEventListener('change', async (e) => {
+    state.locale = e.target.value;
+    localStorage.setItem('sitmap.locale', state.locale);
+    await loadCatalog();
+    renderShell();
+    renderView();
+  });
+  document.getElementById('alignment').addEventListener('change', (e) => {
+    state.alignment = e.target.value;
+    localStorage.setItem('sitmap.alignment', state.alignment);
+    document.body.classList.toggle('align-right', state.alignment === 'right');
+    document.body.classList.toggle('align-left', state.alignment === 'left');
+  });
+  document.getElementById('signout').addEventListener('click', signOut);
+
+  document.getElementById('login-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const errBox = document.getElementById('login-error');
+    errBox.hidden = true;
+    try {
+      await signIn(document.getElementById('username').value, document.getElementById('password').value);
+      await loadCatalog();
+      showApp();
+    } catch (err) {
+      errBox.textContent = err instanceof ApiProblem
+        ? `${err.problem.code}: ${err.problem.detail || err.problem.title}`
+        : String(err.message || err);
+      errBox.hidden = false;
+    }
+  });
+}
+
+async function boot() {
+  wireShell();
+  try {
+    await loadCatalog();
+  } catch {
+    // The catalog needs a session; until then fall back to the login form.
+  }
+  if (state.token) {
+    try {
+      const me = await api('/auth/session/me');
+      state.session = { ...me, token: state.token };
+      await loadCatalog(); // now authenticated, so the catalog resolves
+      showApp();
+      return;
+    } catch {
+      state.token = null;
+      sessionStorage.removeItem('sitmap.token');
+    }
+  }
+  showLogin();
+}
+
+boot();

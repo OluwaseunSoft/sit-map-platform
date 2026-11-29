@@ -1,0 +1,9 @@
+$kind: collection
+description: |
+  Overlay layers: user-created drawing/annotation containers holding multiple
+  geometric objects (polygons, text labels, APP-6 symbols). Distinct from
+  **report-layer grouping** (the organisational layer a report belongs to). A
+  symbol object is a drawing on the layer, not an incident record; it obeys
+  the APP-6 gate. An overlay layer has a single visibility flag; hiding it
+  never deletes its objects and never changes any access rule.
+order: 8000

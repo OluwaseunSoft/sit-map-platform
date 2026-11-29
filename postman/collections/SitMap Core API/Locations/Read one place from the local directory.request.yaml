@@ -1,0 +1,28 @@
+$kind: http-request
+description: ""
+url: "{{baseUrl}}/places/{{knownPlaceId}}"
+method: GET
+headers:
+  Accept: application/json
+auth:
+  type: bearer
+  credentials:
+    token: "{{bearerToken}}"
+settings: {}
+examples: ./.resources/Read one place from the local directory.resources/examples
+order: 2000
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test('reading a place is an explicit decision (200 or a typed 404)', () => {
+        pm.expect([200, 404]).to.include(pm.response.code);
+      });
+      if (pm.response.code === 200) {
+        const body = pm.response.json();
+        pm.test('the place carries its coordinates and default precision', () => {
+          pm.expect(body.id).to.be.a('string');
+          pm.expect(body.latitude).to.be.a('number');
+          pm.expect(body.precision_m).to.be.a('number');
+        });
+      }

@@ -1,0 +1,36 @@
+$kind: http-request
+description: |
+  Built-in exports are Markdown and JSON. Export preserves scope, citations,
+  provenance and approval state. Polished PDF/Word renderers are a
+  recommendation and are not provided here.
+url: "{{baseUrl}}/products/{{productId}}/export?format=markdown"
+method: GET
+headers:
+  Accept: text/markdown
+queryParams:
+  - key: format
+    value: markdown
+    disabled: false
+    description: "(Required) "
+auth:
+  type: bearer
+  credentials:
+    token: "{{bearerToken}}"
+settings: {}
+examples: ./.resources/Export an approved product as Markdown or JSON.resources/examples
+order: 6000
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test('export returns 200 with a text content type', () => {
+        pm.response.to.have.status(200);
+        pm.expect(pm.response.headers.get('Content-Type') || '').to.match(/json|markdown/);
+      });
+
+      pm.test('the exported product preserves scope, sources and approval state', () => {
+        const md = pm.response.text();
+        pm.expect(md).to.contain('- Version:');
+        pm.expect(md).to.contain('## Sources');
+        pm.expect(md).to.match(/Approval:/);
+      });

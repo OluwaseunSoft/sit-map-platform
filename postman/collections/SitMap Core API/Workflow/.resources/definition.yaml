@@ -1,0 +1,8 @@
+$kind: collection
+description: |
+  The controlled incident workflow. A run pins its source set, executes
+  eight stages with explicit actions, saves each stage's output and
+  provenance, and allows eligible temporary failures to be retried.
+  Only the analysis stage optionally uses AI; changed sources trigger
+  freshness checks.
+order: 5000

@@ -1,0 +1,64 @@
+$kind: http-request
+description: |
+  Lays a report out for presentation. Base direction and alignment are
+  **independent** settings (plan D6): right alignment is applied whether
+  the base direction is LTR or RTL, and is never inferred from it. The LTR
+  table-column order is preserved.
+
+  Bidi runs inside the paragraph are isolated — numbers, dates,
+  coordinates, URLs, source identifiers, SIDCs and Arabic runs — so they
+  cannot reorder their neighbours; the source text inside each isolated
+  span is returned verbatim. The response lists the isolated spans.
+
+  This is a text renderer, not a certified shaping engine: fonts and glyphs
+  are served by the owner server and are out of scope, and the response
+  says so in `limitations`.
+url: "{{baseUrl}}/reports/{{reportId}}/render"
+method: POST
+headers:
+  Content-Type: application/json
+  Accept: application/json
+body:
+  type: json
+  content: |-
+      {
+        "format": "markdown"
+      }
+auth:
+  type: bearer
+  credentials:
+    token: "{{bearerToken}}"
+settings: {}
+examples: ./.resources/Render a report as LTR + right-aligned laid-out text.resources/examples
+order: 8000
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test('render responds 200', () => {
+        pm.response.to.have.status(200);
+      });
+
+      const body = pm.response.json();
+
+      pm.test('base direction and alignment are reported as independent settings', () => {
+        pm.expect(body.base_direction).to.be.oneOf(['ltr', 'rtl']);
+        pm.expect(body.alignment).to.be.oneOf(['left', 'right']);
+      });
+
+      pm.test('left-to-right base direction with right alignment is a valid combination', () => {
+        pm.expect(body.base_direction).to.eql('ltr');
+        pm.expect(body.alignment).to.eql('right');
+      });
+
+      pm.test('isolated spans are listed and preserved verbatim in the body', () => {
+        pm.expect(body.isolated_spans).to.be.an('array');
+        body.isolated_spans.forEach(s => {
+          pm.expect(s.kind).to.be.oneOf(['number', 'date', 'coordinate', 'url', 'identifier', 'sidc', 'foreign']);
+          pm.expect(s.text).to.be.a('string').and.not.empty;
+        });
+      });
+
+      pm.test('the render states its shaping limitation rather than implying full shaping', () => {
+        pm.expect(body.limitations.join(' ').toLowerCase()).to.contain('shaping');
+      });

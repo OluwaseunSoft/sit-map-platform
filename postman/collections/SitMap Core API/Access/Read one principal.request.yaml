@@ -1,0 +1,27 @@
+$kind: http-request
+description: ""
+url: "{{baseUrl}}/access/principals/usr_analyst_dev"
+method: GET
+headers:
+  Accept: application/json
+auth:
+  type: bearer
+  credentials:
+    token: "{{adminToken}}"
+settings: {}
+examples: ./.resources/Read one principal.resources/examples
+order: 2000
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test('reading a principal responds 200', () => {
+        pm.response.to.have.status(200);
+      });
+      const body = pm.response.json();
+      pm.test('the principal carries clearance, layer scope and permissions', () => {
+        pm.expect(body.clearance).to.be.a('string').and.not.empty;
+        pm.expect(body.allowed_layers).to.be.an('array');
+        pm.expect(body.permissions).to.be.an('array');
+        pm.expect(body).to.not.have.property('password');
+      });

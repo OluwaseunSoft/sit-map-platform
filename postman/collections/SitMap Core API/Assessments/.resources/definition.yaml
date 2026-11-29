@@ -1,0 +1,6 @@
+$kind: collection
+description: |
+  Analyst evidence worksheet, human confidence reasoning, and the
+  version-bound approval gate that publishes reporting to the main map.
+  Approximate or stale assessments can never be published.
+order: 4000
