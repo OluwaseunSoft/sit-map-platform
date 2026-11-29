@@ -1,6 +1,6 @@
 import { createApp } from './http/server.ts';
 
-const port = Number(process.env.PORT ?? 8080);
+const port = Number(process.env.PORT ?? 8081);
 const app = createApp();
 
 app.listen(port, () => {

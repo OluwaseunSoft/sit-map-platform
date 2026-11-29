@@ -1,4 +1,5 @@
 import type { AccessContext, Classification, PrincipalView, Role } from '../domain.ts';
+import { randomBytes, scryptSync, timingSafeEqual } from 'node:crypto';
 
 /**
  * Access administration store (WS-03).
@@ -9,10 +10,11 @@ import type { AccessContext, Classification, PrincipalView, Role } from '../doma
  * configuration so it can be read and changed through the API instead of living
  * as a hard-coded table.
  *
- * It holds the credential material for the development principals so the local
- * slice stays self-contained; in production the credential check delegates to
- * the owner's identity service (ADR-02) and only the *authorisation* half —
- * membership, permissions, clearance, layer scope — lives here.
+ * It holds development credentials and salted password hashes for local
+ * self-service accounts so the in-memory slice stays self-contained. In
+ * production the credential check delegates to the owner's identity service
+ * (ADR-02) and only the *authorisation* half — membership, permissions,
+ * clearance, layer scope — lives here.
  */
 
 export interface StoredPrincipal {
@@ -20,8 +22,10 @@ export interface StoredPrincipal {
   display_name: string;
   roles: string[];
   active: boolean;
-  /** Dev-only credential; absent when identity is delegated (ADR-02). */
+  /** Plaintext is retained only for seeded development principals and admin-created dev accounts. */
   password?: string;
+  password_salt?: string;
+  password_hash?: string;
   access: AccessContext;
 }
 
@@ -141,7 +145,8 @@ export class AccessStore {
 
   /** Find by id or display name, for the dev credential check. */
   find(username: string): StoredPrincipal | undefined {
-    const direct = this.principals.get(username);
+    const normalized = username.trim().toLowerCase();
+    const direct = this.principals.get(username) ?? this.principals.get(`usr_${normalized}`);
     if (direct) return structuredClone(direct);
     for (const p of this.principals.values()) {
       if (p.display_name === username) return structuredClone(p);
@@ -223,6 +228,42 @@ export class AccessStore {
     };
     this.principals.set(stored.id, stored);
     return this.list().find((v) => v.id === input.id);
+  }
+
+  /** Create a least-privilege self-service account with a one-way password hash. */
+  register(input: { username: string; display_name: string; password: string }): PrincipalView | undefined {
+    const id = `usr_${input.username}`;
+    if (this.principals.has(id)) return undefined;
+    const password_salt = randomBytes(16).toString('hex');
+    const password_hash = scryptSync(input.password, password_salt, 64).toString('hex');
+    const viewer = this.roles.get('viewer');
+    if (!viewer) throw new Error('The required viewer role is not configured.');
+
+    const stored: StoredPrincipal = {
+      id,
+      display_name: input.display_name,
+      roles: ['viewer'],
+      active: true,
+      password_salt,
+      password_hash,
+      access: {
+        org_id: 'org_training',
+        clearance: 'PUBLIC',
+        allowed_layers: [LAYER_DEFAULT],
+        permissions: [...viewer.permissions],
+      },
+    };
+    this.principals.set(id, stored);
+    return this.list().find((p) => p.id === id);
+  }
+
+  verifyPassword(principal: StoredPrincipal, password: string): boolean {
+    if (principal.password_hash && principal.password_salt) {
+      const actual = scryptSync(password, principal.password_salt, 64);
+      const expected = Buffer.from(principal.password_hash, 'hex');
+      return actual.length === expected.length && timingSafeEqual(actual, expected);
+    }
+    return principal.password === password;
   }
 
   upsertRole(role: Role): Role {

@@ -128,7 +128,8 @@ const VIEWS = [
 function renderNav() {
   const nav = document.getElementById('nav');
   clear(nav);
-  for (const v of VIEWS) {
+  const views = can('access.read') ? [...VIEWS, { id: 'users', label: 'Users' }] : VIEWS;
+  for (const v of views) {
     nav.append(h('button', {
       type: 'button',
       'aria-current': state.view === v.id ? 'page' : null,
@@ -163,6 +164,7 @@ async function renderView() {
     else if (state.view === 'dashboards') await viewDashboards(main);
     else if (state.view === 'settings') await viewSettings(main);
     else if (state.view === 'server') await viewServer(main);
+    else if (state.view === 'users') await viewUsers(main);
   } catch (err) {
     main.append(problemPanel(err));
   }
@@ -537,6 +539,66 @@ async function viewServer(main) {
   main.append(panel);
 }
 
+async function viewUsers(main) {
+  const [principals, roles] = await Promise.all([api('/access/principals'), api('/access/roles')]);
+  const panel = h('div', { class: 'panel' },
+    h('h2', {}, 'User management'),
+    h('p', { class: 'muted' }, 'New registrations receive read-only viewer access. Manage account status and roles here.'),
+  );
+  const table = h('table', {}, h('thead', {}, h('tr', {},
+    h('th', {}, 'Username / ID'), h('th', {}, 'Display name'), h('th', {}, 'Roles'),
+    h('th', {}, 'Clearance'), h('th', {}, 'Status'), h('th', {}, 'Actions'),
+  )));
+  const body = h('tbody', {});
+  for (const principal of principals) {
+    const roleSelect = h('select', { multiple: true, size: Math.min(roles.length, 5), 'aria-label': `Roles for ${principal.id}` },
+      roles.map((role) => h('option', { value: role.name, selected: principal.roles.includes(role.name) }, role.name)),
+    );
+    const clearanceSelect = h('select', { 'aria-label': `Clearance for ${principal.id}` },
+      ['PUBLIC', 'INTERNAL', 'CONFIDENTIAL', 'RESTRICTED'].map((clearance) =>
+        h('option', { value: clearance, selected: principal.clearance === clearance }, clearance)),
+    );
+    const save = h('button', { type: 'button', onclick: async () => {
+      try {
+        const selectedRoles = [...roleSelect.selectedOptions].map((option) => option.value);
+        const permissions = [...new Set(selectedRoles.flatMap((name) =>
+          (roles.find((role) => role.name === name) || { permissions: [] }).permissions))];
+        await api(`/access/principals/${principal.id}`, {
+          method: 'PUT',
+          body: { roles: selectedRoles, permissions, clearance: clearanceSelect.value },
+        });
+        await renderView();
+      } catch (err) {
+        panel.append(problemPanel(err));
+      }
+    } }, 'Save roles');
+    const statusButton = h('button', {
+      type: 'button',
+      class: 'ghost',
+      disabled: principal.id === state.session.user.id,
+      onclick: async () => {
+        try {
+          await api(`/access/principals/${principal.id}`, { method: 'PUT', body: { active: !principal.active } });
+          await renderView();
+        } catch (err) {
+          panel.append(problemPanel(err));
+        }
+      },
+    }, principal.active ? 'Deactivate' : 'Activate');
+    body.append(h('tr', { style: 'cursor:default' },
+      h('td', {}, principal.id),
+      h('td', {}, principal.display_name),
+      h('td', {}, roleSelect, save),
+      h('td', {}, clearanceSelect),
+      h('td', {}, principal.active ? 'Active' : 'Inactive'),
+      h('td', {}, statusButton),
+    ));
+  }
+  table.append(body);
+  panel.append(table);
+  main.append(panel);
+}
+
 function stat(k, v) {
   return h('div', { class: 'stat' }, h('div', { class: 'k' }, k), h('div', { class: 'v' }, String(v)));
 }
@@ -549,16 +611,12 @@ function labelled(text, control) {
 // ---------------------------------------------------------------------------
 
 function showApp() {
-  document.getElementById('login').hidden = true;
-  document.getElementById('app').hidden = false;
   renderShell();
   renderView();
 }
 
 function showLogin() {
-  document.getElementById('app').hidden = true;
-  document.getElementById('login').hidden = false;
-  document.getElementById('login-error').hidden = true;
+  window.location.replace('/login');
 }
 
 async function signIn(username, password) {
@@ -591,22 +649,6 @@ function wireShell() {
     document.body.classList.toggle('align-left', state.alignment === 'left');
   });
   document.getElementById('signout').addEventListener('click', signOut);
-
-  document.getElementById('login-form').addEventListener('submit', async (e) => {
-    e.preventDefault();
-    const errBox = document.getElementById('login-error');
-    errBox.hidden = true;
-    try {
-      await signIn(document.getElementById('username').value, document.getElementById('password').value);
-      await loadCatalog();
-      showApp();
-    } catch (err) {
-      errBox.textContent = err instanceof ApiProblem
-        ? `${err.problem.code}: ${err.problem.detail || err.problem.title}`
-        : String(err.message || err);
-      errBox.hidden = false;
-    }
-  });
 }
 
 async function boot() {

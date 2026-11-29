@@ -1,0 +1,138 @@
+import { test, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import type { AddressInfo } from 'node:net';
+import { createApp } from '../http/server.ts';
+import { accessStore } from '../store/accessStore.ts';
+
+let base: string;
+let server: ReturnType<typeof createApp>;
+
+before(async () => {
+  server = createApp();
+  await new Promise<void>((resolve) => server.listen(0, resolve));
+  const { port } = server.address() as AddressInfo;
+  base = `http://127.0.0.1:${port}/api/v1`;
+});
+
+after(async () => {
+  await new Promise<void>((resolve) => server.close(() => resolve()));
+});
+
+test('dedicated sign-in and registration pages are served', async () => {
+  const login = await fetch(`${base.replace('/api/v1', '')}/login`);
+  const registration = await fetch(`${base.replace('/api/v1', '')}/register`);
+  assert.equal(login.status, 200);
+  assert.match(await login.text(), /id="login-form"/);
+  assert.equal(registration.status, 200);
+  assert.match(await registration.text(), /id="register-form"/);
+});
+
+test('registration creates a hashed-password viewer account that can sign in', async () => {
+  const password = 'SitMap-test-pass-2026';
+  const registered = await fetch(`${base}/auth/register`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      username: 'New_Viewer_2026',
+      display_name: 'New Viewer',
+      password,
+    }),
+  });
+  assert.equal(registered.status, 201);
+  assert.ok(registered.headers.get('x-audit-id'));
+  assert.ok(registered.headers.get('location')?.endsWith('/usr_new_viewer_2026'));
+  const account = await registered.json();
+  assert.equal(account.id, 'usr_new_viewer_2026');
+  assert.deepEqual(account.roles, ['viewer']);
+  assert.equal(account.clearance, 'PUBLIC');
+  assert.equal(account.password, undefined);
+  assert.equal(account.password_hash, undefined);
+  const stored = accessStore.get(account.id);
+  assert.ok(stored?.password_hash);
+  assert.notEqual(stored?.password_hash, password);
+
+  const login = await fetch(`${base}/auth/session`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ username: 'new_viewer_2026', password }),
+  });
+  assert.equal(login.status, 200);
+  const session = await login.json();
+  assert.deepEqual(session.user.roles, ['viewer']);
+  assert.equal(session.access.clearance, 'PUBLIC');
+
+  const invalidPassword = await fetch(`${base}/auth/session`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ username: 'new_viewer_2026', password: 'wrong-password' }),
+  });
+  assert.equal(invalidPassword.status, 401);
+
+  const adminLogin = await fetch(`${base}/auth/session`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ username: 'usr_admin_dev', password: 'dev-password' }),
+  });
+  const admin = await adminLogin.json();
+  const userList = await fetch(`${base}/access/principals`, {
+    headers: { Authorization: `Bearer ${admin.token}` },
+  });
+  assert.equal(userList.status, 200);
+  assert.ok((await userList.json()).some((principal: { id: string }) => principal.id === account.id));
+
+  const rolesResponse = await fetch(`${base}/access/roles`, {
+    headers: { Authorization: `Bearer ${admin.token}` },
+  });
+  const roles = await rolesResponse.json();
+  const analyst = roles.find((role: { name: string }) => role.name === 'analyst');
+  const update = await fetch(`${base}/access/principals/${account.id}`, {
+    method: 'PUT',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${admin.token}`,
+    },
+    body: JSON.stringify({ roles: ['analyst'], permissions: analyst.permissions, clearance: 'INTERNAL' }),
+  });
+  assert.equal(update.status, 200);
+  const changed = await update.json();
+  assert.deepEqual(changed.roles, ['analyst']);
+  assert.equal(changed.clearance, 'INTERNAL');
+  assert.ok(changed.permissions.includes('assessment.write'));
+
+  const deactivate = await fetch(`${base}/access/principals/${account.id}`, {
+    method: 'PUT',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${admin.token}`,
+    },
+    body: JSON.stringify({ active: false }),
+  });
+  assert.equal(deactivate.status, 200);
+  const deactivatedLogin = await fetch(`${base}/auth/session`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ username: 'new_viewer_2026', password }),
+  });
+  assert.equal(deactivatedLogin.status, 401);
+
+  const duplicate = await fetch(`${base}/auth/register`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ username: 'new_viewer_2026', display_name: 'Duplicate User', password }),
+  });
+  assert.equal(duplicate.status, 409);
+  assert.equal((await duplicate.json()).code, 'conflict');
+});
+
+test('registration rejects invalid usernames, short passwords, and missing fields', async () => {
+  const response = await fetch(`${base}/auth/register`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ username: 'bad-name', display_name: 'A', password: 'short' }),
+  });
+  assert.equal(response.status, 422);
+  const problem = await response.json();
+  assert.ok(problem.errors.some((error: { field: string }) => error.field === 'username'));
+  assert.ok(problem.errors.some((error: { field: string }) => error.field === 'display_name'));
+  assert.ok(problem.errors.some((error: { field: string }) => error.field === 'password'));
+});

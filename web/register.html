@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en" dir="ltr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Create account | SitMap</title>
+    <link rel="stylesheet" href="/web/styles.css" />
+  </head>
+  <body>
+    <main class="login">
+      <form id="register-form" class="card login-card">
+        <h1 class="brand">Create a SitMap account</h1>
+        <p class="muted">New accounts start with read-only viewer access. An administrator can adjust access later.</p>
+        <label for="display-name">Display name</label>
+        <input id="display-name" name="display_name" autocomplete="name" minlength="2" maxlength="80" required />
+        <label for="username">Username</label>
+        <input id="username" name="username" autocomplete="username" minlength="3" maxlength="32" pattern="[A-Za-z][A-Za-z0-9_]{2,31}" aria-describedby="username-hint" required />
+        <span id="username-hint" class="muted">3–32 letters, numbers, or underscores; start with a letter.</span>
+        <label for="password">Password</label>
+        <input id="password" name="password" type="password" autocomplete="new-password" minlength="10" maxlength="128" required />
+        <button type="submit">Create account</button>
+        <p id="auth-error" class="error" role="alert" hidden></p>
+        <p id="auth-success" class="ok" role="status" hidden></p>
+        <p class="auth-links">Already registered? <a href="/login">Sign in</a></p>
+      </form>
+    </main>
+    <script src="/web/auth.js"></script>
+  </body>
+</html>

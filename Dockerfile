@@ -8,7 +8,7 @@ FROM node:24-slim
 # The API binds all interfaces inside the container; the host/port are set by
 # the environment (see .env.example).
 ENV NODE_ENV=production \
-    PORT=8080
+    PORT=8081
 
 WORKDIR /app
 
@@ -21,11 +21,11 @@ COPY postman/specs ./postman/specs
 # Run as the unprivileged built-in user.
 USER node
 
-EXPOSE 8080
+EXPOSE 8081
 
 # Liveness is served unauthenticated; readiness is the same endpoint's status
 # field once dependencies are considered.
 HEALTHCHECK --interval=30s --timeout=5s --start-period=5s --retries=3 \
-  CMD node -e "fetch('http://127.0.0.1:'+(process.env.PORT||8080)+'/api/v1/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
+  CMD node -e "fetch('http://127.0.0.1:'+(process.env.PORT||8081)+'/api/v1/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
 
 CMD ["node", "src/server/main.ts"]

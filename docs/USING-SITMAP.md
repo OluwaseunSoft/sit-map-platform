@@ -34,14 +34,20 @@ that permissions are proven, not described.
 ## Before you start
 
 ```bash
-npm start      # serves http://localhost:8080/api/v1
+npm start      # dashboard: http://localhost:8081/
+               # API:       http://localhost:8081/api/v1
 npm test       # behavioural tests, no server needed
 ```
 
-- Base URL: `http://localhost:8080/api/v1`
+- Base URL: `http://localhost:8081/api/v1`
+- SitMap uses port `8081` by default to avoid port `8080`, which may be used by
+  Smart Teacher Platform. Set `PORT` to use another available port.
 - Auth: `POST /auth/session` with a username and password returns a bearer token.
+  `POST /auth/register` creates a least-privilege viewer account.
   Send it as `Authorization: Bearer <token>` on every other request.
 - All four development principals use the password `dev-password`.
+- Self-service accounts have PUBLIC clearance and read-only viewer permissions;
+  an administrator can manage roles and account activation in the Users view.
 - Data is **in memory**: everything is lost when the server restarts. There is no
   database yet (the data-store is a Gate G1 decision). This is why seeding exists.
 
@@ -139,11 +145,13 @@ are the same sequence, one request at a time.
 ## Using the dashboard (browser)
 
 Everything below can also be driven from the browser. With the server running,
-open **http://localhost:8080/** — a dependency-free SPA (no build step) that
-signs in as a development principal and shows only what that principal may see.
+open **http://localhost:8081/**. Sign-in is at `/login` and account creation is
+at `/register`. New accounts receive read-only viewer access; an administrator
+can change their role or activation status in the Users view. Account data is
+in memory and is lost when the server restarts.
 
-1. **Sign in** — pick a principal (operator / reviewer / viewer), password
-   `dev-password` (prefilled), and sign in. The header shows the principal and
+1. **Sign in** — enter a development account name and password `dev-password`,
+   or register an account. The header shows the signed-in principal and
    clearance.
 2. **Reports** — the register in scope. Click a report to see its provenance,
    grades and revision. The **render** panel has `base_direction` and `alignment`
@@ -160,6 +168,8 @@ signs in as a development principal and shows only what that principal may see.
 5. **Products / RFIs / Dashboards / Settings / Server** — generate and review
    products (approve appears only for the reviewer), the RFI list, collation
    statistics, the permission-gated settings, and the capability report.
+6. **Users (administrator only)** — review accounts and change their roles or
+   active status. A principal cannot deactivate itself.
 
 Denials appear as the typed problem `code` — for example switching to the viewer
 and opening **Server** shows `permission_denied`, and the **Settings** write
@@ -172,7 +182,7 @@ Every request below uses the operator token. Set it once:
 
 ```bash
 # Get a token (repeat for each principal as needed)
-curl -s -X POST http://localhost:8080/api/v1/auth/session \
+curl -s -X POST http://localhost:8081/api/v1/auth/session \
   -H "Content-Type: application/json" \
   -d '{"username":"usr_operator_dev","password":"dev-password"}'
 ```
@@ -182,7 +192,7 @@ Copy the `token` value into `$OP` for the rest of this section.
 ### 1. Intake a report
 
 ```bash
-curl -s -X POST http://localhost:8080/api/v1/reports \
+curl -s -X POST http://localhost:8081/api/v1/reports \
   -H "Content-Type: application/json" -H "Authorization: Bearer $OP" \
   -d '{
     "provenance": {
@@ -226,7 +236,7 @@ Notes:
 A town-only source cannot be given an exact anchor:
 
 ```bash
-curl -s -X PUT http://localhost:8080/api/v1/reports/$REPORT_ID/anchor \
+curl -s -X PUT http://localhost:8081/api/v1/reports/$REPORT_ID/anchor \
   -H "Content-Type: application/json" -H "Authorization: Bearer $OP" \
   -d '{ "anchor": { "kind": "exact", "latitude": 30.755, "longitude": 20.226 },
         "basis_note": "Claimed exact from a town-only source." }'
@@ -239,18 +249,18 @@ precision *is* the uncertainty-area case:
 
 ```bash
 # Named by hand
-curl -s -X PUT http://localhost:8080/api/v1/reports/$REPORT_ID/anchor \
+curl -s -X PUT http://localhost:8081/api/v1/reports/$REPORT_ID/anchor \
   -H "Content-Type: application/json" -H "Authorization: Bearer $OP" \
   -d '{ "anchor": { "kind": "town", "place_name": "Ajdabiya", "country": "Libya",
                     "precision_m": 5000 },
         "basis_note": "Country context confirmed; town-level precision retained." }'
 
 # Resolved from the directory — the entry is recorded so the resolution can be re-checked
-curl -s -H "Authorization: Bearer $OP" "http://localhost:8080/api/v1/places/resolve?q=Benghazi"
+curl -s -H "Authorization: Bearer $OP" "http://localhost:8081/api/v1/places/resolve?q=Benghazi"
 # => { "query": "Benghazi", "matches": [ { "id": "plc_...", "name": "Benghazi", ... } ],
 #      "ambiguous": false, "notes": [...] }
 
-curl -s -X PUT http://localhost:8080/api/v1/reports/$REPORT_ID/anchor \
+curl -s -X PUT http://localhost:8081/api/v1/reports/$REPORT_ID/anchor \
   -H "Content-Type: application/json" -H "Authorization: Bearer $OP" \
   -d '{ "anchor": { "kind": "town", "place_id": "plc_REPLACE_FROM_RESOLUTION",
                     "precision_m": 5000 },
@@ -265,9 +275,9 @@ with a note — never a "nearest" guess — and ambiguity is reported as
 `location.edit`) register a new place:
 
 ```bash
-curl -s -H "Authorization: Bearer $OP" "http://localhost:8080/api/v1/places"
-curl -s -H "Authorization: Bearer $OP" "http://localhost:8080/api/v1/places/plc_REPLACE"
-curl -s -X POST http://localhost:8080/api/v1/places \
+curl -s -H "Authorization: Bearer $OP" "http://localhost:8081/api/v1/places"
+curl -s -H "Authorization: Bearer $OP" "http://localhost:8081/api/v1/places/plc_REPLACE"
+curl -s -X POST http://localhost:8081/api/v1/places \
   -H "Content-Type: application/json" -H "Authorization: Bearer $OP" \
   -d '{ "name": "Marj Oasis", "aliases": ["Al Marj Oasis"], "country": "Libya",
         "latitude": 32.5, "longitude": 20.83, "precision_m": 2000 }'
@@ -277,7 +287,7 @@ curl -s -X POST http://localhost:8080/api/v1/places \
 ### 3. Write the assessment worksheet
 
 ```bash
-curl -s -X PUT http://localhost:8080/api/v1/reports/$REPORT_ID/assessment \
+curl -s -X PUT http://localhost:8081/api/v1/reports/$REPORT_ID/assessment \
   -H "Content-Type: application/json" -H "Authorization: Bearer $OP" \
   -d '{
     "confidence": "medium",
@@ -296,7 +306,7 @@ match the report's current revision, or the save is refused. Note the returned
 Try to approve it yourself as the operator:
 
 ```bash
-curl -s -X POST http://localhost:8080/api/v1/reports/$REPORT_ID/approval \
+curl -s -X POST http://localhost:8081/api/v1/reports/$REPORT_ID/approval \
   -H "Content-Type: application/json" -H "Authorization: Bearer $OP" \
   -d '{ "note": "Self-approval attempt.", "location_confirmed": true, "assessment_version": 1 }'
 # => 403 permission_denied  (the operator cannot publish; the reviewer must)
@@ -306,7 +316,7 @@ curl -s -X POST http://localhost:8080/api/v1/reports/$REPORT_ID/approval \
 
 ```bash
 # Start a run that pins the report
-curl -s -X POST http://localhost:8080/api/v1/workflow-runs \
+curl -s -X POST http://localhost:8081/api/v1/workflow-runs \
   -H "Content-Type: application/json" -H "Authorization: Bearer $OP" \
   -d '{ "title": "Controlled incident workflow", "source_report_ids": ["REPLACE_WITH_REPORT_ID"] }'
 ```
@@ -324,7 +334,7 @@ Run them in order:
 ```bash
 for STAGE in source_preservation field_extraction classification entity_mentions \
              reliability_credibility location_review correlation analysis; do
-  curl -s -X POST http://localhost:8080/api/v1/workflow-runs/$RUN_ID/stages/$STAGE/run \
+  curl -s -X POST http://localhost:8081/api/v1/workflow-runs/$RUN_ID/stages/$STAGE/run \
     -H "Authorization: Bearer $OP"
 done
 ```
@@ -337,14 +347,14 @@ wired to a live model.
 ### 5. Collate a period and read statistics
 
 ```bash
-curl -s -X POST http://localhost:8080/api/v1/collation-runs \
+curl -s -X POST http://localhost:8081/api/v1/collation-runs \
   -H "Content-Type: application/json" -H "Authorization: Bearer $OP" \
   -d '{ "period_start": "2026-11-01T00:00:00Z",
         "period_end": "2026-11-30T23:59:59Z",
         "layer": "training-libya" }'
 
 curl -s -H "Authorization: Bearer $OP" \
-  "http://localhost:8080/api/v1/stats/evidence_quality?layer=training-libya"
+  "http://localhost:8081/api/v1/stats/evidence_quality?layer=training-libya"
 ```
 
 The collation compares the period against the equal preceding period, lists the
@@ -360,13 +370,13 @@ view attributes located reports to places and counts the **unplaced** separately
 
 ```bash
 curl -s -H "Authorization: Bearer $OP" \
-  "http://localhost:8080/api/v1/stats/geography"
+  "http://localhost:8081/api/v1/stats/geography"
 # => { "view": "geography", "geography": { "cells": [...],
 #         "unplaced_count": 3, "limitations": ["...counts reports, not incidents..."] } }
 
 # Export a view as CSV, carrying the contributing report ids
 curl -s -H "Authorization: Bearer $OP" \
-  "http://localhost:8080/api/v1/stats/evidence_quality/export"
+  "http://localhost:8081/api/v1/stats/evidence_quality/export"
 ```
 
 A candidate finding is assessed through its own route — the platform offers
@@ -374,7 +384,7 @@ candidates but never states a conclusion:
 
 ```bash
 curl -s -X PUT \
-  "http://localhost:8080/api/v1/collation-runs/$RUN_ID/findings/$FINDING_ID/assessment" \
+  "http://localhost:8081/api/v1/collation-runs/$RUN_ID/findings/$FINDING_ID/assessment" \
   -H "Content-Type: application/json" -H "Authorization: Bearer $OP" \
   -d '{ "note": "Checked against the source list; not independent corroboration." }'
 # => the finding now carries assessed: true, assessed_by and assessed_at
@@ -384,7 +394,7 @@ curl -s -X PUT \
 
 ```bash
 # Generate a draft
-curl -s -X POST http://localhost:8080/api/v1/products \
+curl -s -X POST http://localhost:8081/api/v1/products \
   -H "Content-Type: application/json" -H "Authorization: Bearer $OP" \
   -d '{ "type": "daily_sitrep",
         "scope": { "period_start": "2026-11-01T00:00:00Z",
@@ -392,7 +402,7 @@ curl -s -X POST http://localhost:8080/api/v1/products \
                    "layer": "training-libya" } }'
 
 # Record a human review (draft -> in_review), stating confidence and alternatives
-curl -s -X PUT http://localhost:8080/api/v1/products/$PRODUCT_ID/review \
+curl -s -X PUT http://localhost:8081/api/v1/products/$PRODUCT_ID/review \
   -H "Content-Type: application/json" -H "Authorization: Bearer $OP" \
   -d '{ "note": "Reviewed against the original accounts.",
         "narrative": "Reviewed daily situation summary for the training layer.",
@@ -409,7 +419,7 @@ section). The operator can export it once approved:
 
 ```bash
 curl -s -H "Authorization: Bearer $OP" \
-  "http://localhost:8080/api/v1/products/$PRODUCT_ID/export?format=markdown"
+  "http://localhost:8081/api/v1/products/$PRODUCT_ID/export?format=markdown"
 ```
 
 **Dedicated formats.** Three further kinds reuse the same lifecycle: the
@@ -420,7 +430,7 @@ approve → export, same evidence binding — and each requires the `question` i
 answers:
 
 ```bash
-curl -s -X POST http://localhost:8080/api/v1/products \
+curl -s -X POST http://localhost:8081/api/v1/products \
   -H "Content-Type: application/json" -H "Authorization: Bearer $OP" \
   -d '{ "type": "incident_report",
         "question": "Incident at the eastern checkpoint, 24 November.",
@@ -439,13 +449,13 @@ product says so.
 
 ```bash
 # Raise
-curl -s -X POST http://localhost:8080/api/v1/rfis \
+curl -s -X POST http://localhost:8081/api/v1/rfis \
   -H "Content-Type: application/json" -H "Authorization: Bearer $OP" \
   -d '{ "question": "What is the disposition of vehicles near the eastern checkpoint?",
         "priority": "priority" }'
 
 # Answer, citing evidence by id and revision
-curl -s -X POST http://localhost:8080/api/v1/rfis/$RFI_ID/answer \
+curl -s -X POST http://localhost:8081/api/v1/rfis/$RFI_ID/answer \
   -H "Content-Type: application/json" -H "Authorization: Bearer $OP" \
   -d '{ "response": "The pinned account reports two unidentified vehicles; no corroboration in scope.",
         "confidence": "medium",
@@ -461,7 +471,7 @@ approval is refused.
 
 ```bash
 # AI: name a logical role, never a provider. Callers can only get a decision.
-curl -s -X POST http://localhost:8080/api/v1/ai/gateway/invoke \
+curl -s -X POST http://localhost:8081/api/v1/ai/gateway/invoke \
   -H "Content-Type: application/json" -H "Authorization: Bearer $OP" \
   -d '{ "role": "FAST_MODEL", "classification": "INTERNAL", "task": "analysis" }'
 ```
@@ -472,11 +482,11 @@ result carries `draft: true` and `simulated: true`.
 
 ```bash
 # Overlay layer (a drawing container, owned by you)
-curl -s -X POST http://localhost:8080/api/v1/overlays \
+curl -s -X POST http://localhost:8081/api/v1/overlays \
   -H "Content-Type: application/json" -H "Authorization: Bearer $OP" \
   -d '{ "name": "Operational boundary" }'
 
-curl -s -X POST http://localhost:8080/api/v1/overlays/$OVERLAY_ID/objects \
+curl -s -X POST http://localhost:8081/api/v1/overlays/$OVERLAY_ID/objects \
   -H "Content-Type: application/json" -H "Authorization: Bearer $OP" \
   -d '{ "kind": "polygon",
         "positions": [ { "latitude": 30.1, "longitude": 19.2 },
@@ -485,21 +495,21 @@ curl -s -X POST http://localhost:8080/api/v1/overlays/$OVERLAY_ID/objects \
 
 # A symbol object (kind "symbol"): exactly one position, gated on APP-6.
 # Before the edition is agreed this is refused (422); see section 10.
-curl -s -X POST http://localhost:8080/api/v1/overlays/$OVERLAY_ID/objects \
+curl -s -X POST http://localhost:8081/api/v1/overlays/$OVERLAY_ID/objects \
   -H "Content-Type: application/json" -H "Authorization: Bearer $OP" \
   -d '{ "kind": "symbol",
         "positions": [ { "latitude": 30.1, "longitude": 19.2 } ],
         "affiliation": "hostile", "function_id": "121100", "label": "Armour" }'
 
 # Hide it — a display change that never deletes the objects
-curl -s -X PATCH http://localhost:8080/api/v1/overlays/$OVERLAY_ID \
+curl -s -X PATCH http://localhost:8081/api/v1/overlays/$OVERLAY_ID \
   -H "Content-Type: application/json" -H "Authorization: Bearer $OP" \
   -d '{ "visible": false }'
 ```
 
 ```bash
 # Knowledge: register a document, then retrieve its citable chunks
-curl -s -X POST http://localhost:8080/api/v1/knowledge/documents \
+curl -s -X POST http://localhost:8081/api/v1/knowledge/documents \
   -H "Content-Type: application/json" -H "Authorization: Bearer $OP" \
   -d '{ "title": "Patrol log extract",
         "classification": "INTERNAL",
@@ -508,7 +518,7 @@ curl -s -X POST http://localhost:8080/api/v1/knowledge/documents \
         "text": "At 0710 two unidentified vehicles were seen near the eastern checkpoint.",
         "chunk_size": 60 }'
 
-curl -s -X POST http://localhost:8080/api/v1/knowledge/retrieve \
+curl -s -X POST http://localhost:8081/api/v1/knowledge/retrieve \
   -H "Content-Type: application/json" -H "Authorization: Bearer $OP" \
   -d '{ "query": "unidentified vehicles eastern" }'
 ```
@@ -519,7 +529,7 @@ appear in the chunk), and the result is marked `simulated: true`.
 
 ```bash
 # Translation: marked, bound to a revision, original unchanged
-curl -s -X POST http://localhost:8080/api/v1/reports/$REPORT_ID/translations \
+curl -s -X POST http://localhost:8081/api/v1/reports/$REPORT_ID/translations \
   -H "Content-Type: application/json" -H "Authorization: Bearer $OP" \
   -d '{ "language": "ar",
         "text": "عبّرت مركبتان مجهولتان قرب نقطة التفتيش الشرقية.",
@@ -531,7 +541,7 @@ Languages are `en` and `ar`.
 ### 9. Render a report (LTR + right alignment, bidi isolation)
 
 ```bash
-curl -s -X POST http://localhost:8080/api/v1/reports/$REPORT_ID/render \
+curl -s -X POST http://localhost:8081/api/v1/reports/$REPORT_ID/render \
   -H "Content-Type: application/json" -H "Authorization: Bearer $OP" \
   -d '{ "format": "markdown" }'
 ```
@@ -552,21 +562,21 @@ curl -s -X POST http://localhost:8080/api/v1/reports/$REPORT_ID/render \
 
 ```bash
 # Read the catalog — basic presets, and the gate state
-curl -s -H "Authorization: Bearer $OP" http://localhost:8080/api/v1/symbols/catalog
+curl -s -H "Authorization: Bearer $OP" http://localhost:8081/api/v1/symbols/catalog
 
 # A SIDC cannot be decoded while the edition is undecided
-curl -s -X POST http://localhost:8080/api/v1/symbols/validate-sidc \
+curl -s -X POST http://localhost:8081/api/v1/symbols/validate-sidc \
   -H "Content-Type: application/json" -H "Authorization: Bearer $OP" \
   -d '{ "sidc": "10031000161211000000" }'
 # => valid: false, reason: the APP-6 edition/profile has not been agreed
 
 # Record the agreed edition — this opens the gate
-curl -s -X PUT http://localhost:8080/api/v1/symbols/app6-edition \
+curl -s -X PUT http://localhost:8081/api/v1/symbols/app6-edition \
   -H "Content-Type: application/json" -H "Authorization: Bearer $OP" \
   -d '{ "edition": "APP-6 D" }'
 
 # Now the same SIDC decodes
-curl -s -X POST http://localhost:8080/api/v1/symbols/validate-sidc \
+curl -s -X POST http://localhost:8081/api/v1/symbols/validate-sidc \
   -H "Content-Type: application/json" -H "Authorization: Bearer $OP" \
   -d '{ "sidc": "10031000161211000000" }'
 # => valid: true, decoded: { affiliation, status }
@@ -622,14 +632,14 @@ Each expects a small JSON contract:
 
 ```bash
 # Retrieval reports which strategy ran.
-curl -s -X POST http://localhost:8080/api/v1/knowledge/retrieve \
+curl -s -X POST http://localhost:8081/api/v1/knowledge/retrieve \
   -H "Content-Type: application/json" -H "Authorization: Bearer $OP" \
   -d '{ "query": "eastern checkpoint" }'
 # unconfigured => { "strategy": "lexical", "simulated": true, ... }
 # configured   => { "strategy": "embedding", "simulated": false, chunks:[{..., "score": 0.87}] }
 
 # Machine-translate a report (503 when no service is configured).
-curl -s -X POST http://localhost:8080/api/v1/reports/$REPORT_ID/translations/machine \
+curl -s -X POST http://localhost:8081/api/v1/reports/$REPORT_ID/translations/machine \
   -H "Content-Type: application/json" -H "Authorization: Bearer $OP" \
   -d '{ "language": "ar", "store": true }'
 ```
@@ -641,7 +651,7 @@ stays untouched either way.
 ### 13. What is wired on this deployment
 
 ```bash
-curl -s -H "Authorization: Bearer $OP" http://localhost:8080/api/v1/server/capabilities
+curl -s -H "Authorization: Bearer $OP" http://localhost:8081/api/v1/server/capabilities
 ```
 
 This is the deployment's honest self-description. Each capability — `datastore`,
@@ -658,15 +668,15 @@ from the server are real here:
 
 ```bash
 # A localised message catalog; base_direction is a UI-shell hint.
-curl -s -H "Authorization: Bearer $OP" http://localhost:8080/api/v1/i18n/ar
+curl -s -H "Authorization: Bearer $OP" http://localhost:8081/api/v1/i18n/ar
 # => { "locale": "ar", "base_direction": "rtl", "messages": { "nav.reports": "التقارير", ... } }
 
-curl -s -H "Authorization: Bearer $OP" http://localhost:8080/api/v1/i18n/en
+curl -s -H "Authorization: Bearer $OP" http://localhost:8081/api/v1/i18n/en
 # => { "locale": "en", "base_direction": "ltr", ... }
 
 # The asset manifest: where the owner server publishes tiles, styles, sprites
 # and Arabic-capable fonts (each null when not configured).
-curl -s -H "Authorization: Bearer $OP" http://localhost:8080/api/v1/presentation/resources
+curl -s -H "Authorization: Bearer $OP" http://localhost:8081/api/v1/presentation/resources
 ```
 
 The `en` and `ar` catalogs carry the same keys, so the UI never falls back
@@ -684,18 +694,18 @@ edition is undecided.
 
 ```bash
 # Encode: affiliation + status + echelon + function id -> SIDC
-curl -s -X POST http://localhost:8080/api/v1/symbols/encode \
+curl -s -X POST http://localhost:8081/api/v1/symbols/encode \
   -H "Content-Type: application/json" -H "Authorization: Bearer $OP" \
   -d '{ "affiliation": "hostile", "status": "planned", "echelon": "B", "function_id": "1211" }'
 # => { "sidc": "1603100012AB001211", "fields": { ... } }
 
 # The encoded code decodes back to what you put in — encode and decode cannot drift.
-curl -s -X POST http://localhost:8080/api/v1/symbols/validate-sidc \
+curl -s -X POST http://localhost:8081/api/v1/symbols/validate-sidc \
   -H "Content-Type: application/json" -H "Authorization: Bearer $OP" \
   -d '{ "sidc": "1603100012AB001211" }'
 
 # Validate a candidate catalog: a per-entry verdict, with a reason for each bad one.
-curl -s -X POST http://localhost:8080/api/v1/symbols/catalog/validate \
+curl -s -X POST http://localhost:8081/api/v1/symbols/catalog/validate \
   -H "Content-Type: application/json" -H "Authorization: Bearer $OP" \
   -d '{ "entries": [ { "id": "good", "sidc": "1603100012PB001211" },
                      { "id": "bad", "sidc": "not-a-sidc" } ] }'
@@ -706,7 +716,7 @@ curl -s -X POST http://localhost:8080/api/v1/symbols/catalog/validate \
 Log in as the reviewer and set `$RV`:
 
 ```bash
-curl -s -X POST http://localhost:8080/api/v1/auth/session \
+curl -s -X POST http://localhost:8081/api/v1/auth/session \
   -H "Content-Type: application/json" \
   -d '{"username":"usr_reviewer_dev","password":"dev-password"}'
 ```
@@ -717,7 +727,7 @@ assess, run a workflow, generate a product, or answer an RFI.
 ### Approve a report (publish it)
 
 ```bash
-curl -s -X POST http://localhost:8080/api/v1/reports/$REPORT_ID/approval \
+curl -s -X POST http://localhost:8081/api/v1/reports/$REPORT_ID/approval \
   -H "Content-Type: application/json" -H "Authorization: Bearer $RV" \
   -d '{ "note": "Reviewed against the original account and town-level basis.",
         "location_confirmed": true,
@@ -735,7 +745,7 @@ Rules the gate enforces (each is a typed `409`):
 ### Approve a product
 
 ```bash
-curl -s -X POST http://localhost:8080/api/v1/products/$PRODUCT_ID/approve \
+curl -s -X POST http://localhost:8081/api/v1/products/$PRODUCT_ID/approve \
   -H "Content-Type: application/json" -H "Authorization: Bearer $RV" \
   -d '{ "version": 1, "note": "Approved for briefing after review." }'
 ```
@@ -745,7 +755,7 @@ curl -s -X POST http://localhost:8080/api/v1/products/$PRODUCT_ID/approve \
 ### Approve an RFI answer
 
 ```bash
-curl -s -X POST http://localhost:8080/api/v1/rfis/$RFI_ID/approve \
+curl -s -X POST http://localhost:8081/api/v1/rfis/$RFI_ID/approve \
   -H "Content-Type: application/json" -H "Authorization: Bearer $RV" \
   -d '{ "version": 1, "note": "Supported by the cited report at its stated revision." }'
 ```
@@ -758,7 +768,7 @@ settings, but cannot change anything.
 Log in as the viewer and set `$VW`:
 
 ```bash
-curl -s -X POST http://localhost:8080/api/v1/auth/session \
+curl -s -X POST http://localhost:8081/api/v1/auth/session \
   -H "Content-Type: application/json" \
   -d '{"username":"usr_viewer_dev","password":"dev-password"}'
 ```
@@ -768,17 +778,17 @@ and knowledge — published `INTERNAL` reports are invisible to it.
 
 ```bash
 # Published reports visible to the viewer
-curl -s -H "Authorization: Bearer $VW" http://localhost:8080/api/v1/reports
+curl -s -H "Authorization: Bearer $VW" http://localhost:8081/api/v1/reports
 
 # Read one report (404 if above the viewer's clearance or outside its layer)
-curl -s -H "Authorization: Bearer $VW" http://localhost:8080/api/v1/reports/$REPORT_ID
+curl -s -H "Authorization: Bearer $VW" http://localhost:8081/api/v1/reports/$REPORT_ID
 
 # Approved RFIs, and an approved RFI answer as Markdown
-curl -s -H "Authorization: Bearer $VW" http://localhost:8080/api/v1/rfis
-curl -s -H "Authorization: Bearer $VW" http://localhost:8080/api/v1/rfis/$RFI_ID/export?format=markdown
+curl -s -H "Authorization: Bearer $VW" http://localhost:8081/api/v1/rfis
+curl -s -H "Authorization: Bearer $VW" http://localhost:8081/api/v1/rfis/$RFI_ID/export?format=markdown
 
 # Knowledge retrieval — the viewer's scope is re-checked per chunk
-curl -s -X POST http://localhost:8080/api/v1/knowledge/retrieve \
+curl -s -X POST http://localhost:8081/api/v1/knowledge/retrieve \
   -H "Content-Type: application/json" -H "Authorization: Bearer $VW" \
   -d '{ "query": "unidentified vehicles eastern" }'
 ```
@@ -796,7 +806,7 @@ Two properties worth noticing as the viewer:
 Log in as the administrator and set `$AD`:
 
 ```bash
-curl -s -X POST http://localhost:8080/api/v1/auth/session \
+curl -s -X POST http://localhost:8081/api/v1/auth/session \
   -H "Content-Type: application/json" \
   -d '{"username":"usr_admin_dev","password":"dev-password"}'
 ```
@@ -808,28 +818,28 @@ the token's claims.
 
 ```bash
 # List principals and roles (never credential material)
-curl -s -H "Authorization: Bearer $AD" http://localhost:8080/api/v1/access/principals
-curl -s -H "Authorization: Bearer $AD" http://localhost:8080/api/v1/access/roles
+curl -s -H "Authorization: Bearer $AD" http://localhost:8081/api/v1/access/principals
+curl -s -H "Authorization: Bearer $AD" http://localhost:8081/api/v1/access/roles
 
 # Create a principal (unknown permission or role is refused, naming the field)
-curl -s -X POST http://localhost:8080/api/v1/access/principals \
+curl -s -X POST http://localhost:8081/api/v1/access/principals \
   -H "Content-Type: application/json" -H "Authorization: Bearer $AD" \
   -d '{ "id": "usr_triage", "display_name": "Triage", "roles": ["analyst"],
         "clearance": "INTERNAL", "allowed_layers": ["training-libya"],
         "permissions": ["report.read", "collation.run"] }'
 
 # Change permissions — the subject's existing token picks them up on its next call
-curl -s -X PUT http://localhost:8080/api/v1/access/principals/usr_triage \
+curl -s -X PUT http://localhost:8081/api/v1/access/principals/usr_triage \
   -H "Content-Type: application/json" -H "Authorization: Bearer $AD" \
   -d '{ "permissions": ["report.read", "collation.run", "audit.read"] }'
 
 # A role can be created or replaced; its permissions are validated
-curl -s -X PUT http://localhost:8080/api/v1/access/roles/triage \
+curl -s -X PUT http://localhost:8081/api/v1/access/roles/triage \
   -H "Content-Type: application/json" -H "Authorization: Bearer $AD" \
   -d '{ "description": "Triage role.", "permissions": ["report.read", "collation.run"] }'
 
 # Read the audit trail (metadata only — never prompt or output content)
-curl -s -H "Authorization: Bearer $AD" "http://localhost:8080/api/v1/audit?action=access."
+curl -s -H "Authorization: Bearer $AD" "http://localhost:8081/api/v1/audit?action=access."
 ```
 
 Two safeguards worth noticing:
@@ -902,7 +912,7 @@ three approval steps, so it exercises the same separation of duties this guide
 describes. To inspect a request without running it, open the request file under
 `postman/collections/SitMap Core API/<Folder>/`.
 
-Or use the browser: with the server running, open **http://localhost:8080/** and
+Or use the browser: with the server running, open **http://localhost:8081/** and
 sign in (see [Using the dashboard](#using-the-dashboard-browser)).
 
 For the design rationale behind any rule above, see `README.md` ("Design rules

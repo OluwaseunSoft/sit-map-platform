@@ -24,7 +24,7 @@ info:
 servers:
   - url: https://sitmap.local/api/v1
     description: Owner-server deployment (target)
-  - url: http://localhost:8080/api/v1
+  - url: http://localhost:8081/api/v1
     description: Local development
 
 tags:
@@ -184,15 +184,53 @@ paths:
                   - name: ai_gateway
                     status: ok
 
+  /auth/register:
+    post:
+      tags: [Auth]
+      operationId: registerAccount
+      summary: Register a read-only viewer account
+      description: |
+        Creates an active self-service account with the viewer role, PUBLIC
+        clearance, and the default training layer scope. Administrators may
+        later change its access through the access-administration endpoints.
+        Passwords are stored as salted, one-way hashes and are never returned.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RegistrationRequest'
+      responses:
+        '201':
+          description: Account created with read-only viewer access.
+          headers:
+            Location:
+              schema:
+                type: string
+                format: uri
+            X-Audit-Id:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PrincipalView'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+
   /auth/session:
     post:
       tags: [Auth]
       operationId: createSession
       summary: Establish an authenticated session
       description: |
-        Authenticates a user against the owner's configured identity service and
-        returns a session token plus the resolved access context (membership,
-        roles, permissions, clearance, allowed layers). Access scope is resolved
+        Authenticates a user and returns a session token plus the resolved access
+        context (membership, roles, permissions, clearance, allowed layers).
+        The self-contained local build checks its development and registered
+        accounts; a production deployment delegates authentication to the
+        owner's configured identity service. Access scope is resolved
         server-side and is authoritative for every later request.
       requestBody:
         required: true
@@ -3003,6 +3041,24 @@ components:
         password:
           type: string
           minLength: 1
+          format: password
+
+    RegistrationRequest:
+      type: object
+      required: [username, display_name, password]
+      properties:
+        username:
+          type: string
+          pattern: '^[A-Za-z][A-Za-z0-9_]{2,31}$'
+          description: Case-insensitive; normalized to lowercase.
+        display_name:
+          type: string
+          minLength: 2
+          maxLength: 80
+        password:
+          type: string
+          minLength: 10
+          maxLength: 128
           format: password
 
     Session:

@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en" dir="ltr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Sign in | SitMap</title>
+    <link rel="stylesheet" href="/web/styles.css" />
+  </head>
+  <body>
+    <main class="login">
+      <form id="login-form" class="card login-card">
+        <h1 class="brand">SitMap</h1>
+        <p class="muted">Sign in to your SitMap account.</p>
+        <label for="username">Username</label>
+        <input id="username" name="username" autocomplete="username" required />
+        <label for="password">Password</label>
+        <input id="password" name="password" type="password" autocomplete="current-password" required />
+        <button type="submit">Sign in</button>
+        <p id="auth-error" class="error" role="alert" hidden></p>
+        <p class="auth-links">New to SitMap? <a href="/register">Create an account</a></p>
+        <p class="muted auth-hint">Local development accounts remain available: usr_operator_dev, usr_reviewer_dev, usr_viewer_dev, usr_admin_dev (password: dev-password).</p>
+      </form>
+    </main>
+    <script src="/web/auth.js"></script>
+  </body>
+</html>

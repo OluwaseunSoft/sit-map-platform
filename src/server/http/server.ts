@@ -5,7 +5,7 @@ import type { ProblemCode, ProblemDetail } from '../domain.ts';
 import { ASSET_ENV, SERVICE_ENV, isConfigured, readConfig } from '../adapters/external.ts';
 import { ApiError } from './errors.ts';
 import { serveStatic } from './static.ts';
-import { createSession, resolveToken } from '../contexts/auth.ts';
+import { createSession, registerAccount, resolveToken } from '../contexts/auth.ts';
 import {
   createReport,
   getReport,
@@ -218,13 +218,26 @@ export function createApp() {
       // ---- Dashboard SPA (unauthenticated static files) ----
       // The app itself is not secret; every API call it makes still requires a
       // session, so serving the shell openly changes no access rule.
-      if (method === 'GET' && (path === '/' || path.startsWith('/web/'))) {
-        const rel = path === '/' ? 'index.html' : path.slice('/web/'.length);
+      if (method === 'GET' && (path === '/' || path === '/login' || path === '/register' || path.startsWith('/web/'))) {
+        const rel = path === '/' ? 'index.html'
+          : path === '/login' ? 'login.html'
+            : path === '/register' ? 'register.html'
+              : path.slice('/web/'.length);
         const result = await serveStatic(WEB_ROOT, rel, res);
         if (result.handled) return;
       }
 
       // ---- Auth (unauthenticated) ----
+      if (method === 'POST' && path === '/auth/register') {
+        const account = registerAccount(await readJsonBody(req));
+        audit(account.id, 'account.registration', account.id, 'Self-service viewer account registered.');
+        sendJson(res, 201, account, {
+          Location: `/api/v1/access/principals/${account.id}`,
+          'X-Audit-Id': auditId(),
+        });
+        return;
+      }
+
       if (method === 'POST' && path === '/auth/session') {
         const session = createSession(await readJsonBody(req));
         sendJson(res, 200, session);

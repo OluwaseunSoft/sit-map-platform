@@ -193,10 +193,15 @@ Requires Node.js ≥ 22.6 (development uses the built-in TypeScript support — 
 build step, no ORM dependency, per ADR-08 / risk R-02).
 
 ```bash
-npm start                      # http://localhost:8080/api/v1
+npm start                      # dashboard: http://localhost:8081/
+                                # API:       http://localhost:8081/api/v1
 npm test                       # behavioural tests (node:test)
 npm run seed                   # seed a worked example (server must be running)
 ```
+
+SitMap defaults to port `8081` so it can run alongside services using port
+`8080` (for example, Smart Teacher Platform). Set `PORT` to choose another
+available port for both the dashboard and API.
 
 For a task-oriented walkthrough of driving the system as each development
 principal — with the denials you should expect at each step — see
@@ -204,9 +209,15 @@ principal — with the denials you should expect at each step — see
 
 ### The dashboard
 
-With the server running, open **http://localhost:8080/** — a dependency-free
-browser SPA (no build step, like the API) that signs in as a development
-principal and shows only what that principal is authorised to see.
+With the server running, open **http://localhost:8081/**. Unauthenticated users
+are sent to the separate sign-in page at `/login`; new users can register at
+`/register`. Registration creates an active account with read-only viewer
+access. Administrators can list accounts, change roles, and activate or
+deactivate accounts from the dashboard's Users view. All account data is
+currently in memory and is lost when the server restarts.
+
+The dashboard is a dependency-free browser SPA (no build step) that shows only
+what the signed-in user is authorised to see.
 
 - **Reports** — the register in scope, a report's provenance and grades, and a
   render panel where **base direction and alignment are independent** controls
@@ -223,8 +234,8 @@ principal and shows only what that principal is authorised to see.
   alignment control is applied on its own, never inferred from direction.
 
 Denials are shown as the typed problem `code` (for example `permission_denied`),
-never a guess at why. Switching principal to the reviewer or viewer and reloading
-shows the actions those roles do and do not have.
+never a guess at why. The development accounts remain available for exercising
+the operator, reviewer, viewer, and administrator roles.
 
 ### Deploying on the owner server
 
@@ -236,7 +247,7 @@ capability `not_configured` and stays up.
 ```bash
 cp .env.example .env        # set only what the owner server provides
 docker compose up --build   # or: node src/server/main.ts under deploy/sitmap-api.service
-curl -s localhost:8080/api/v1/server/capabilities   # what is actually wired
+curl -s localhost:8081/api/v1/server/capabilities   # what is actually wired
 ```
 
 `Dockerfile`, `docker-compose.yml`, `deploy/sitmap-api.service` and

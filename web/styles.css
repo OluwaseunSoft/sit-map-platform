@@ -51,8 +51,10 @@ a { color: var(--accent); }
 /* ---- Login ---- */
 .login { display: grid; place-items: center; min-height: 100vh; padding: 24px; }
 .card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 20px; }
-.login-card { width: min(360px, 92vw); display: flex; flex-direction: column; gap: 8px; }
+.login-card { width: min(420px, 92vw); display: flex; flex-direction: column; gap: 8px; }
 .login-card h1 { margin: 0 0 4px; }
+.auth-links { margin: 8px 0 0; }
+.auth-hint { font-size: 12px; }
 label { color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; margin-top: 6px; }
 input, select, button, textarea { font: inherit; }
 input, select, textarea {

@@ -14,9 +14,9 @@ services:
     image: sitmap-core-api:local
     restart: unless-stopped
     ports:
-      - '8080:8080'
+      - '${PORT:-8081}:${PORT:-8081}'
     environment:
-      PORT: '8080'
+      PORT: '${PORT:-8081}'
       # --- External services (unset => that capability is not_configured) ---
       # SITMAP_AI_BASE_URL: 'http://model-host:11434/v1'
       # SITMAP_AI_API_KEY: ''
