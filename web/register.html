@@ -4,10 +4,22 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Create account | SitMap</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Manrope:wght@600;700;800&family=Noto+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet" />
     <link rel="stylesheet" href="/web/styles.css" />
   </head>
   <body>
     <main class="login">
+      <div class="auth-shell">
+      <aside class="auth-visual">
+        <div class="auth-visual-inner">
+          <div class="brand"><span class="brand-mark" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none"><path d="M4 18V9l8-5 8 5v9l-8 3-8-3Z" stroke="currentColor" stroke-width="1.7"/><path d="M12 4v17M4 9l8 5 8-5" stroke="currentColor" stroke-width="1.7"/></svg></span>SitMap</div>
+          <h2>Build a shared picture.</h2>
+          <p>Create an account and start with secure, read-only access.</p>
+        </div>
+        <div class="auth-orbit" aria-hidden="true"></div>
+      </aside>
       <form id="register-form" class="card login-card">
         <h1 class="brand">Create a SitMap account</h1>
         <p class="muted">New accounts start with read-only viewer access. An administrator can adjust access later.</p>
@@ -23,6 +35,7 @@
         <p id="auth-success" class="ok" role="status" hidden></p>
         <p class="auth-links">Already registered? <a href="/login">Sign in</a></p>
       </form>
+      </div>
     </main>
     <script src="/web/auth.js"></script>
   </body>

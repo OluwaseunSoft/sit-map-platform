@@ -4,12 +4,24 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Sign in | SitMap</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Manrope:wght@600;700;800&family=Noto+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet" />
     <link rel="stylesheet" href="/web/styles.css" />
   </head>
   <body>
     <main class="login">
+      <div class="auth-shell">
+      <aside class="auth-visual">
+        <div class="auth-visual-inner">
+          <div class="brand"><span class="brand-mark" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none"><path d="M4 18V9l8-5 8 5v9l-8 3-8-3Z" stroke="currentColor" stroke-width="1.7"/><path d="M12 4v17M4 9l8 5 8-5" stroke="currentColor" stroke-width="1.7"/></svg></span>SitMap</div>
+          <h2>See the situation clearly.</h2>
+          <p>Coordinate intelligence, reports, and operational maps from one secure workspace.</p>
+        </div>
+        <div class="auth-orbit" aria-hidden="true"></div>
+      </aside>
       <form id="login-form" class="card login-card">
-        <h1 class="brand">SitMap</h1>
+        <h1>Welcome back</h1>
         <p class="muted">Sign in to your SitMap account.</p>
         <label for="username">Username</label>
         <input id="username" name="username" autocomplete="username" required />
@@ -20,6 +32,7 @@
         <p class="auth-links">New to SitMap? <a href="/register">Create an account</a></p>
         <p class="muted auth-hint">Local development accounts remain available: usr_operator_dev, usr_reviewer_dev, usr_viewer_dev, usr_admin_dev (password: dev-password).</p>
       </form>
+      </div>
     </main>
     <script src="/web/auth.js"></script>
   </body>
