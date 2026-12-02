@@ -118,5 +118,6 @@ sprites and tile dataset are each licence-cleared and offline-capable.
 - Plan: A2 (dependency risk), D2 (two maps, one gate), D6 (bilingual/RTL),
   E1 (G1), G3 (dependency assurance), R-01, Appendix 1.
 - Build: `GET /presentation/resources`, `src/server/contexts/presentation.ts`,
-  dashboard `viewMap` in `web/app.js`.
+  dashboard `viewMap` in `web/app.js`, locally vendored Leaflet 1.9.4 assets
+  under `web/vendor/leaflet/`.
 - Ops: `docs/ops/CONFIGURATION-INVENTORY.md` (tile coverage/zoom/dataset fields).

@@ -152,6 +152,16 @@ test('the app script and stylesheet are served with correct types', async () => 
   assert.match(css.headers.get('content-type'), /text\/css/);
 });
 
+test('the pinned local Leaflet bundle is served', async () => {
+  const leafletJs = await fetch(`${root()}/web/vendor/leaflet/leaflet.js`);
+  assert.equal(leafletJs.status, 200);
+  assert.match(leafletJs.headers.get('content-type'), /javascript/);
+
+  const leafletCss = await fetch(`${root()}/web/vendor/leaflet/leaflet.css`);
+  assert.equal(leafletCss.status, 200);
+  assert.match(leafletCss.headers.get('content-type'), /text\/css/);
+});
+
 test('a path traversal attempt cannot read a file outside the web root', async () => {
   // dot-segments are normalised by fetch before the request; use encoded ones.
   const res = await fetch(`${root()}/web/%2e%2e%2fsrc%2fserver%2fmain.ts`);

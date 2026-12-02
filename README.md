@@ -465,7 +465,7 @@ deliberately not faked:
   output `simulated: false`, and fails closed when they are unreachable. What is
   absent is the software to point at.
 - **The dashboard UI bundle** — the browser SPA is built and served at `/`
-  (reports with independent LTR/right rendering, map, products, RFIs,
+  (reports with independent LTR/right rendering, a Leaflet map, products, RFIs,
   dashboards, settings, capability report, English/Arabic). What is not built is
   certified **Arabic glyph shaping/ligature substitution** and local **font
   delivery** — those depend on the owner-server font assets

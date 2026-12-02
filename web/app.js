@@ -1,4 +1,4 @@
-/* SitMap dashboard SPA — no build step, no dependencies.
+/* SitMap dashboard SPA — no build step.
  *
  * It talks only to the same-origin API. Everything it shows is what the server
  * authorises for the signed-in principal: when a call is denied it renders the
@@ -40,6 +40,12 @@ function h(tag, props, ...children) {
     el.append(child.nodeType ? child : document.createTextNode(String(child)));
   }
   return el;
+}
+
+function escapeHtml(value) {
+  const span = document.createElement('span');
+  span.textContent = String(value);
+  return span.innerHTML;
 }
 
 function clear(node) {
@@ -341,63 +347,115 @@ async function viewMap(main) {
   const placed = reports.filter((r) => r.location && r.location.kind !== 'unplaced'
     && typeof r.location.latitude === 'number' && typeof r.location.longitude === 'number');
 
-  const W = 1000;
-  const H = 420;
-  const svgNS = 'http://www.w3.org/2000/svg';
-  const svg = document.createElementNS(svgNS, 'svg');
-  svg.setAttribute('class', 'map');
-  svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+  const colour = { PUBLIC: '#35c48a', INTERNAL: '#4c8dff', CONFIDENTIAL: '#e0a33a', RESTRICTED: '#e0564a' };
+  const mapElement = h('div', { class: 'map', id: 'sitmap-map' });
 
-  // Equirectangular projection over a padded bounding box of everything shown.
-  const points = [];
-  for (const r of placed) points.push([r.location.longitude, r.location.latitude]);
-  for (const layer of overlays) for (const o of layer.objects) for (const p of o.positions) points.push([p.longitude, p.latitude]);
-  let minLon = -10, maxLon = 30, minLat = 20, maxLat = 40;
-  if (points.length) {
-    const lons = points.map((p) => p[0]);
-    const lats = points.map((p) => p[1]);
-    const padX = Math.max(1, (Math.max(...lons) - Math.min(...lons)) * 0.15);
-    const padY = Math.max(1, (Math.max(...lats) - Math.min(...lats)) * 0.15);
-    minLon = Math.min(...lons) - padX; maxLon = Math.max(...lons) + padX;
-    minLat = Math.min(...lats) - padY; maxLat = Math.max(...lats) + padY;
-  }
-  const px = (lon) => ((lon - minLon) / (maxLon - minLon)) * W;
-  const py = (lat) => H - ((lat - minLat) / (maxLat - minLat)) * H;
+  if (resources.map_tiles_url && typeof window.L !== 'undefined') {
+    const latLngs = [];
+    const map = window.L.map(mapElement, { attributionControl: true });
+    window.L.tileLayer(resources.map_tiles_url, {
+      maxZoom: 18,
+      minZoom: 1,
+      attribution: 'Owner-provided local raster tiles',
+    }).addTo(map);
 
-  const add = (name, attrs) => {
-    const el = document.createElementNS(svgNS, name);
-    for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, v);
-    svg.append(el);
-    return el;
-  };
-
-  // Overlay objects (owner-scoped; another principal's layers are simply absent).
-  for (const layer of overlays) {
-    if (!layer.visible) continue;
-    for (const o of layer.objects) {
-      if (o.kind === 'polygon' && o.positions.length >= 2) {
-        add('polygon', {
-          points: o.positions.map((p) => `${px(p.longitude)},${py(p.latitude)}`).join(' '),
-          fill: 'rgba(76,141,255,0.12)', stroke: '#4c8dff', 'stroke-width': '1.5',
-        });
-      } else if (o.kind === 'text' && o.positions[0]) {
-        const tx = add('text', { x: px(o.positions[0].longitude), y: py(o.positions[0].latitude), fill: '#97a3b8', 'font-size': '12' });
-        tx.textContent = (o.text || '').slice(0, 40);
+    for (const layer of overlays) {
+      if (!layer.visible) continue;
+      for (const object of layer.objects) {
+        if (object.kind === 'polygon' && object.positions.length >= 3) {
+          const positions = object.positions.map((p) => [p.latitude, p.longitude]);
+          latLngs.push(...positions);
+          window.L.polygon(positions, {
+            color: '#4c8dff',
+            weight: 1.5,
+            fillColor: '#4c8dff',
+            fillOpacity: 0.12,
+          }).addTo(map);
+        } else if (object.kind === 'text' && object.positions[0]) {
+          const position = [object.positions[0].latitude, object.positions[0].longitude];
+          latLngs.push(position);
+          window.L.marker(position, {
+            icon: window.L.divIcon({
+              className: 'map-text-marker',
+              html: `<span>${escapeHtml((object.text || '').slice(0, 40))}</span>`,
+              iconSize: null,
+            }),
+          }).addTo(map);
+        }
       }
     }
-  }
-  // Anchored reports: colour by classification.
-  const colour = { PUBLIC: '#35c48a', INTERNAL: '#4c8dff', CONFIDENTIAL: '#e0a33a', RESTRICTED: '#e0564a' };
-  placed.forEach((r, i) => {
-    add('circle', {
-      cx: px(r.location.longitude), cy: py(r.location.latitude), r: '5',
-      fill: colour[r.handling.classification] || '#97a3b8', stroke: '#0a0e17', 'stroke-width': '1',
-    });
-    const label = add('text', { x: px(r.location.longitude) + 8, y: py(r.location.latitude) + 4, fill: '#e6ecf5', 'font-size': '11' });
-    label.textContent = `r${i + 1}`;
-  });
 
-  panel.append(svg);
+    placed.forEach((r) => {
+      const position = [r.location.latitude, r.location.longitude];
+      latLngs.push(position);
+      window.L.circleMarker(position, {
+        radius: 6,
+        color: '#0a0e17',
+        weight: 1,
+        fillColor: colour[r.handling.classification] || '#97a3b8',
+        fillOpacity: 1,
+      }).bindPopup(`<strong>${escapeHtml(r.id)}</strong><br>${escapeHtml(r.original_account || '')}`).addTo(map);
+    });
+
+    if (latLngs.length) {
+      map.fitBounds(window.L.latLngBounds(latLngs), { padding: [30, 30], maxZoom: 12 });
+    } else {
+      map.setView([30, 15], 4);
+    }
+  } else {
+    // Preserve the dependency-free schematic while no owner raster tile origin is configured.
+    const W = 1000;
+    const H = 420;
+    const svgNS = 'http://www.w3.org/2000/svg';
+    const svg = document.createElementNS(svgNS, 'svg');
+    svg.setAttribute('class', 'map-schematic');
+    svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+    const points = [];
+    for (const r of placed) points.push([r.location.longitude, r.location.latitude]);
+    for (const layer of overlays) for (const o of layer.objects) for (const p of o.positions) points.push([p.longitude, p.latitude]);
+    let minLon = -10, maxLon = 30, minLat = 20, maxLat = 40;
+    if (points.length) {
+      const lons = points.map((p) => p[0]);
+      const lats = points.map((p) => p[1]);
+      const padX = Math.max(1, (Math.max(...lons) - Math.min(...lons)) * 0.15);
+      const padY = Math.max(1, (Math.max(...lats) - Math.min(...lats)) * 0.15);
+      minLon = Math.min(...lons) - padX; maxLon = Math.max(...lons) + padX;
+      minLat = Math.min(...lats) - padY; maxLat = Math.max(...lats) + padY;
+    }
+    const px = (lon) => ((lon - minLon) / (maxLon - minLon)) * W;
+    const py = (lat) => H - ((lat - minLat) / (maxLat - minLat)) * H;
+    const add = (name, attrs) => {
+      const el = document.createElementNS(svgNS, name);
+      for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, v);
+      svg.append(el);
+      return el;
+    };
+    for (const layer of overlays) {
+      if (!layer.visible) continue;
+      for (const object of layer.objects) {
+        if (object.kind === 'polygon' && object.positions.length >= 2) {
+          add('polygon', {
+            points: object.positions.map((p) => `${px(p.longitude)},${py(p.latitude)}`).join(' '),
+            fill: 'rgba(76,141,255,0.12)', stroke: '#4c8dff', 'stroke-width': '1.5',
+          });
+        } else if (object.kind === 'text' && object.positions[0]) {
+          const tx = add('text', { x: px(object.positions[0].longitude), y: py(object.positions[0].latitude), fill: '#97a3b8', 'font-size': '12' });
+          tx.textContent = (object.text || '').slice(0, 40);
+        }
+      }
+    }
+    placed.forEach((r, i) => {
+      add('circle', {
+        cx: px(r.location.longitude), cy: py(r.location.latitude), r: '5',
+        fill: colour[r.handling.classification] || '#97a3b8', stroke: '#0a0e17', 'stroke-width': '1',
+      });
+      const label = add('text', { x: px(r.location.longitude) + 8, y: py(r.location.latitude) + 4, fill: '#e6ecf5', 'font-size': '11' });
+      label.textContent = `r${i + 1}`;
+    });
+    mapElement.append(svg);
+  }
+
+  panel.append(mapElement);
   panel.append(h('p', { class: 'tile-note' }, t('ui.mapNote')));
   main.append(panel);
 

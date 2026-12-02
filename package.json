@@ -18,5 +18,8 @@
     "lint:collection": "postman collection lint \"postman/collections/SitMap Core API\"",
     "lint:env": "postman environment lint postman/environments",
     "verify": "npm run lint:spec && npm run lint:collection && npm run lint:env && npm test"
+  },
+  "dependencies": {
+    "leaflet": "1.9.4"
   }
 }
