@@ -1,7 +1,7 @@
 name: SitMap Local Dev
 values:
   - key: baseUrl
-    value: 'http://localhost:8080/api/v1'
+    value: 'http://localhost:8081/api/v1'
     enabled: true
     type: default
   - key: username
@@ -18,6 +18,18 @@ values:
     type: default
   - key: bearerToken
     value: ''
+    enabled: true
+    type: default
+  - key: oidcCode
+    value: ''
+    enabled: true
+    type: secret
+  - key: oidcCodeVerifier
+    value: ''
+    enabled: true
+    type: secret
+  - key: oidcRedirectUri
+    value: 'https://sitmap.local/login?oidc_callback=1'
     enabled: true
     type: default
   - key: reviewerToken

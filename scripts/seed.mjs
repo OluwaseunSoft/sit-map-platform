@@ -12,12 +12,12 @@
  *   node scripts/seed.mjs     # in another
  *
  * Optional:
- *   SEED_BASE_URL=http://localhost:8080/api/v1 node scripts/seed.mjs
+ *   SEED_BASE_URL=http://localhost:8081/api/v1 node scripts/seed.mjs
  *
  * The script prints the identifiers it created so you can read them back with
  * the read-only endpoints (see docs/USING-SITMAP.md).
  */
-const BASE = process.env.SEED_BASE_URL ?? 'http://localhost:8080/api/v1';
+const BASE = process.env.SEED_BASE_URL ?? 'http://localhost:8081/api/v1';
 const PASSWORD = 'dev-password';
 
 let failures = 0;

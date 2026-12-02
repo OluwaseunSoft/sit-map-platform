@@ -4,6 +4,7 @@ docs/
 .env
 .env.*
 !/.env.example
+deploy/certs/
 *.tsbuildinfo
 dist/
 coverage/

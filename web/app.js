@@ -1,4 +1,4 @@
-/* SitMap dashboard SPA — no build step, no dependencies.
+/* SitMap dashboard SPA — no build step.
  *
  * It talks only to the same-origin API. Everything it shows is what the server
  * authorises for the signed-in principal: when a call is denied it renders the
@@ -40,6 +40,12 @@ function h(tag, props, ...children) {
     el.append(child.nodeType ? child : document.createTextNode(String(child)));
   }
   return el;
+}
+
+function escapeHtml(value) {
+  const span = document.createElement('span');
+  span.textContent = String(value);
+  return span.innerHTML;
 }
 
 function clear(node) {
@@ -128,12 +134,23 @@ const VIEWS = [
 function renderNav() {
   const nav = document.getElementById('nav');
   clear(nav);
-  for (const v of VIEWS) {
+  const views = can('access.read') ? [...VIEWS, { id: 'users', label: 'Users' }] : VIEWS;
+  const icons = {
+    reports: '<svg viewBox="0 0 24 24" fill="none"><path d="M7 3h7l4 4v14H7V3Z" stroke="currentColor" stroke-width="1.8"/><path d="M14 3v5h5M10 12h5M10 16h5" stroke="currentColor" stroke-width="1.8"/></svg>',
+    map: '<svg viewBox="0 0 24 24" fill="none"><path d="m3 6 6-3 6 3 6-3v15l-6 3-6-3-6 3V6Z" stroke="currentColor" stroke-width="1.8"/><path d="M9 3v15M15 6v15" stroke="currentColor" stroke-width="1.8"/></svg>',
+    products: '<svg viewBox="0 0 24 24" fill="none"><path d="M4 5h16v14H4V5Z" stroke="currentColor" stroke-width="1.8"/><path d="M8 9h8M8 13h8M8 17h5" stroke="currentColor" stroke-width="1.8"/></svg>',
+    rfis: '<svg viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="1.8"/><path d="M9.7 9a2.5 2.5 0 1 1 3.7 2.2c-1 .6-1.4 1.2-1.4 2.3M12 17h.01" stroke="currentColor" stroke-width="1.8"/></svg>',
+    dashboards: '<svg viewBox="0 0 24 24" fill="none"><path d="M4 13h6V4H4v9ZM14 20h6v-9h-6v9ZM14 7h6V4h-6v3ZM4 20h6v-3H4v3Z" stroke="currentColor" stroke-width="1.8"/></svg>',
+    settings: '<svg viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="3" stroke="currentColor" stroke-width="1.8"/><path d="M19 12a7 7 0 0 0-.1-1l2-1.5-2-3.4-2.4 1a7 7 0 0 0-1.7-1L14.5 3h-5l-.3 3.1a7 7 0 0 0-1.7 1l-2.4-1-2 3.4 2 1.5a7 7 0 0 0 0 2l-2 1.5 2 3.4 2.4-1a7 7 0 0 0 1.7 1l.3 3.1h5l.3-3.1a7 7 0 0 0 1.7-1l2.4 1 2-3.4-2-1.5a7 7 0 0 0 .1-1Z" stroke="currentColor" stroke-width="1.4"/></svg>',
+    server: '<svg viewBox="0 0 24 24" fill="none"><rect x="3" y="4" width="18" height="6" rx="2" stroke="currentColor" stroke-width="1.8"/><rect x="3" y="14" width="18" height="6" rx="2" stroke="currentColor" stroke-width="1.8"/><path d="M7 7h.01M7 17h.01M11 7h6M11 17h6" stroke="currentColor" stroke-width="2"/></svg>',
+    users: '<svg viewBox="0 0 24 24" fill="none"><circle cx="9" cy="8" r="3" stroke="currentColor" stroke-width="1.8"/><path d="M3 19c.5-4 2.5-6 6-6s5.5 2 6 6M16 5c2 0 3 1.3 3 3s-1 3-3 3M16 14c3 0 4.5 1.7 5 5" stroke="currentColor" stroke-width="1.8"/></svg>',
+  };
+  for (const v of views) {
     nav.append(h('button', {
       type: 'button',
       'aria-current': state.view === v.id ? 'page' : null,
       onclick: () => { state.view = v.id; renderNav(); renderView(); },
-    }, t(v.label)));
+    }, h('span', { class: 'nav-icon', html: icons[v.id] || '' }), h('span', {}, t(v.label))));
   }
 }
 
@@ -163,6 +180,7 @@ async function renderView() {
     else if (state.view === 'dashboards') await viewDashboards(main);
     else if (state.view === 'settings') await viewSettings(main);
     else if (state.view === 'server') await viewServer(main);
+    else if (state.view === 'users') await viewUsers(main);
   } catch (err) {
     main.append(problemPanel(err));
   }
@@ -329,63 +347,115 @@ async function viewMap(main) {
   const placed = reports.filter((r) => r.location && r.location.kind !== 'unplaced'
     && typeof r.location.latitude === 'number' && typeof r.location.longitude === 'number');
 
-  const W = 1000;
-  const H = 420;
-  const svgNS = 'http://www.w3.org/2000/svg';
-  const svg = document.createElementNS(svgNS, 'svg');
-  svg.setAttribute('class', 'map');
-  svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+  const colour = { PUBLIC: '#35c48a', INTERNAL: '#4c8dff', CONFIDENTIAL: '#e0a33a', RESTRICTED: '#e0564a' };
+  const mapElement = h('div', { class: 'map', id: 'sitmap-map' });
 
-  // Equirectangular projection over a padded bounding box of everything shown.
-  const points = [];
-  for (const r of placed) points.push([r.location.longitude, r.location.latitude]);
-  for (const layer of overlays) for (const o of layer.objects) for (const p of o.positions) points.push([p.longitude, p.latitude]);
-  let minLon = -10, maxLon = 30, minLat = 20, maxLat = 40;
-  if (points.length) {
-    const lons = points.map((p) => p[0]);
-    const lats = points.map((p) => p[1]);
-    const padX = Math.max(1, (Math.max(...lons) - Math.min(...lons)) * 0.15);
-    const padY = Math.max(1, (Math.max(...lats) - Math.min(...lats)) * 0.15);
-    minLon = Math.min(...lons) - padX; maxLon = Math.max(...lons) + padX;
-    minLat = Math.min(...lats) - padY; maxLat = Math.max(...lats) + padY;
-  }
-  const px = (lon) => ((lon - minLon) / (maxLon - minLon)) * W;
-  const py = (lat) => H - ((lat - minLat) / (maxLat - minLat)) * H;
+  if (resources.map_tiles_url && typeof window.L !== 'undefined') {
+    const latLngs = [];
+    const map = window.L.map(mapElement, { attributionControl: true });
+    window.L.tileLayer(resources.map_tiles_url, {
+      maxZoom: 18,
+      minZoom: 1,
+      attribution: 'Owner-provided local raster tiles',
+    }).addTo(map);
 
-  const add = (name, attrs) => {
-    const el = document.createElementNS(svgNS, name);
-    for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, v);
-    svg.append(el);
-    return el;
-  };
-
-  // Overlay objects (owner-scoped; another principal's layers are simply absent).
-  for (const layer of overlays) {
-    if (!layer.visible) continue;
-    for (const o of layer.objects) {
-      if (o.kind === 'polygon' && o.positions.length >= 2) {
-        add('polygon', {
-          points: o.positions.map((p) => `${px(p.longitude)},${py(p.latitude)}`).join(' '),
-          fill: 'rgba(76,141,255,0.12)', stroke: '#4c8dff', 'stroke-width': '1.5',
-        });
-      } else if (o.kind === 'text' && o.positions[0]) {
-        const tx = add('text', { x: px(o.positions[0].longitude), y: py(o.positions[0].latitude), fill: '#97a3b8', 'font-size': '12' });
-        tx.textContent = (o.text || '').slice(0, 40);
+    for (const layer of overlays) {
+      if (!layer.visible) continue;
+      for (const object of layer.objects) {
+        if (object.kind === 'polygon' && object.positions.length >= 3) {
+          const positions = object.positions.map((p) => [p.latitude, p.longitude]);
+          latLngs.push(...positions);
+          window.L.polygon(positions, {
+            color: '#4c8dff',
+            weight: 1.5,
+            fillColor: '#4c8dff',
+            fillOpacity: 0.12,
+          }).addTo(map);
+        } else if (object.kind === 'text' && object.positions[0]) {
+          const position = [object.positions[0].latitude, object.positions[0].longitude];
+          latLngs.push(position);
+          window.L.marker(position, {
+            icon: window.L.divIcon({
+              className: 'map-text-marker',
+              html: `<span>${escapeHtml((object.text || '').slice(0, 40))}</span>`,
+              iconSize: null,
+            }),
+          }).addTo(map);
+        }
       }
     }
-  }
-  // Anchored reports: colour by classification.
-  const colour = { PUBLIC: '#35c48a', INTERNAL: '#4c8dff', CONFIDENTIAL: '#e0a33a', RESTRICTED: '#e0564a' };
-  placed.forEach((r, i) => {
-    add('circle', {
-      cx: px(r.location.longitude), cy: py(r.location.latitude), r: '5',
-      fill: colour[r.handling.classification] || '#97a3b8', stroke: '#0a0e17', 'stroke-width': '1',
-    });
-    const label = add('text', { x: px(r.location.longitude) + 8, y: py(r.location.latitude) + 4, fill: '#e6ecf5', 'font-size': '11' });
-    label.textContent = `r${i + 1}`;
-  });
 
-  panel.append(svg);
+    placed.forEach((r) => {
+      const position = [r.location.latitude, r.location.longitude];
+      latLngs.push(position);
+      window.L.circleMarker(position, {
+        radius: 6,
+        color: '#0a0e17',
+        weight: 1,
+        fillColor: colour[r.handling.classification] || '#97a3b8',
+        fillOpacity: 1,
+      }).bindPopup(`<strong>${escapeHtml(r.id)}</strong><br>${escapeHtml(r.original_account || '')}`).addTo(map);
+    });
+
+    if (latLngs.length) {
+      map.fitBounds(window.L.latLngBounds(latLngs), { padding: [30, 30], maxZoom: 12 });
+    } else {
+      map.setView([30, 15], 4);
+    }
+  } else {
+    // Preserve the dependency-free schematic while no owner raster tile origin is configured.
+    const W = 1000;
+    const H = 420;
+    const svgNS = 'http://www.w3.org/2000/svg';
+    const svg = document.createElementNS(svgNS, 'svg');
+    svg.setAttribute('class', 'map-schematic');
+    svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+    const points = [];
+    for (const r of placed) points.push([r.location.longitude, r.location.latitude]);
+    for (const layer of overlays) for (const o of layer.objects) for (const p of o.positions) points.push([p.longitude, p.latitude]);
+    let minLon = -10, maxLon = 30, minLat = 20, maxLat = 40;
+    if (points.length) {
+      const lons = points.map((p) => p[0]);
+      const lats = points.map((p) => p[1]);
+      const padX = Math.max(1, (Math.max(...lons) - Math.min(...lons)) * 0.15);
+      const padY = Math.max(1, (Math.max(...lats) - Math.min(...lats)) * 0.15);
+      minLon = Math.min(...lons) - padX; maxLon = Math.max(...lons) + padX;
+      minLat = Math.min(...lats) - padY; maxLat = Math.max(...lats) + padY;
+    }
+    const px = (lon) => ((lon - minLon) / (maxLon - minLon)) * W;
+    const py = (lat) => H - ((lat - minLat) / (maxLat - minLat)) * H;
+    const add = (name, attrs) => {
+      const el = document.createElementNS(svgNS, name);
+      for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, v);
+      svg.append(el);
+      return el;
+    };
+    for (const layer of overlays) {
+      if (!layer.visible) continue;
+      for (const object of layer.objects) {
+        if (object.kind === 'polygon' && object.positions.length >= 2) {
+          add('polygon', {
+            points: object.positions.map((p) => `${px(p.longitude)},${py(p.latitude)}`).join(' '),
+            fill: 'rgba(76,141,255,0.12)', stroke: '#4c8dff', 'stroke-width': '1.5',
+          });
+        } else if (object.kind === 'text' && object.positions[0]) {
+          const tx = add('text', { x: px(object.positions[0].longitude), y: py(object.positions[0].latitude), fill: '#97a3b8', 'font-size': '12' });
+          tx.textContent = (object.text || '').slice(0, 40);
+        }
+      }
+    }
+    placed.forEach((r, i) => {
+      add('circle', {
+        cx: px(r.location.longitude), cy: py(r.location.latitude), r: '5',
+        fill: colour[r.handling.classification] || '#97a3b8', stroke: '#0a0e17', 'stroke-width': '1',
+      });
+      const label = add('text', { x: px(r.location.longitude) + 8, y: py(r.location.latitude) + 4, fill: '#e6ecf5', 'font-size': '11' });
+      label.textContent = `r${i + 1}`;
+    });
+    mapElement.append(svg);
+  }
+
+  panel.append(mapElement);
   panel.append(h('p', { class: 'tile-note' }, t('ui.mapNote')));
   main.append(panel);
 
@@ -537,6 +607,66 @@ async function viewServer(main) {
   main.append(panel);
 }
 
+async function viewUsers(main) {
+  const [principals, roles] = await Promise.all([api('/access/principals'), api('/access/roles')]);
+  const panel = h('div', { class: 'panel' },
+    h('h2', {}, 'User management'),
+    h('p', { class: 'muted' }, 'New registrations receive read-only viewer access. Manage account status and roles here.'),
+  );
+  const table = h('table', {}, h('thead', {}, h('tr', {},
+    h('th', {}, 'Username / ID'), h('th', {}, 'Display name'), h('th', {}, 'Roles'),
+    h('th', {}, 'Clearance'), h('th', {}, 'Status'), h('th', {}, 'Actions'),
+  )));
+  const body = h('tbody', {});
+  for (const principal of principals) {
+    const roleSelect = h('select', { multiple: true, size: Math.min(roles.length, 5), 'aria-label': `Roles for ${principal.id}` },
+      roles.map((role) => h('option', { value: role.name, selected: principal.roles.includes(role.name) }, role.name)),
+    );
+    const clearanceSelect = h('select', { 'aria-label': `Clearance for ${principal.id}` },
+      ['PUBLIC', 'INTERNAL', 'CONFIDENTIAL', 'RESTRICTED'].map((clearance) =>
+        h('option', { value: clearance, selected: principal.clearance === clearance }, clearance)),
+    );
+    const save = h('button', { type: 'button', onclick: async () => {
+      try {
+        const selectedRoles = [...roleSelect.selectedOptions].map((option) => option.value);
+        const permissions = [...new Set(selectedRoles.flatMap((name) =>
+          (roles.find((role) => role.name === name) || { permissions: [] }).permissions))];
+        await api(`/access/principals/${principal.id}`, {
+          method: 'PUT',
+          body: { roles: selectedRoles, permissions, clearance: clearanceSelect.value },
+        });
+        await renderView();
+      } catch (err) {
+        panel.append(problemPanel(err));
+      }
+    } }, 'Save roles');
+    const statusButton = h('button', {
+      type: 'button',
+      class: 'ghost',
+      disabled: principal.id === state.session.user.id,
+      onclick: async () => {
+        try {
+          await api(`/access/principals/${principal.id}`, { method: 'PUT', body: { active: !principal.active } });
+          await renderView();
+        } catch (err) {
+          panel.append(problemPanel(err));
+        }
+      },
+    }, principal.active ? 'Deactivate' : 'Activate');
+    body.append(h('tr', { style: 'cursor:default' },
+      h('td', {}, principal.id),
+      h('td', {}, principal.display_name),
+      h('td', {}, roleSelect, save),
+      h('td', {}, clearanceSelect),
+      h('td', {}, principal.active ? 'Active' : 'Inactive'),
+      h('td', {}, statusButton),
+    ));
+  }
+  table.append(body);
+  panel.append(table);
+  main.append(panel);
+}
+
 function stat(k, v) {
   return h('div', { class: 'stat' }, h('div', { class: 'k' }, k), h('div', { class: 'v' }, String(v)));
 }
@@ -549,16 +679,12 @@ function labelled(text, control) {
 // ---------------------------------------------------------------------------
 
 function showApp() {
-  document.getElementById('login').hidden = true;
-  document.getElementById('app').hidden = false;
   renderShell();
   renderView();
 }
 
 function showLogin() {
-  document.getElementById('app').hidden = true;
-  document.getElementById('login').hidden = false;
-  document.getElementById('login-error').hidden = true;
+  window.location.replace('/login');
 }
 
 async function signIn(username, password) {
@@ -591,22 +717,6 @@ function wireShell() {
     document.body.classList.toggle('align-left', state.alignment === 'left');
   });
   document.getElementById('signout').addEventListener('click', signOut);
-
-  document.getElementById('login-form').addEventListener('submit', async (e) => {
-    e.preventDefault();
-    const errBox = document.getElementById('login-error');
-    errBox.hidden = true;
-    try {
-      await signIn(document.getElementById('username').value, document.getElementById('password').value);
-      await loadCatalog();
-      showApp();
-    } catch (err) {
-      errBox.textContent = err instanceof ApiProblem
-        ? `${err.problem.code}: ${err.problem.detail || err.problem.title}`
-        : String(err.message || err);
-      errBox.hidden = false;
-    }
-  });
 }
 
 async function boot() {

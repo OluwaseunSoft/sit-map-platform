@@ -1,6 +1,7 @@
 import type { AccessContext, Capability, ServerCapabilities } from '../domain.ts';
 import { ASSET_ENV, isConfigured, SERVICE_ENV } from '../adapters/external.ts';
 import { requirePermission } from './access.ts';
+import { getOidcConfig } from './auth.ts';
 
 /**
  * Server capabilities (owner-server deployment).
@@ -24,8 +25,22 @@ function services(): Capability[] {
   const ocr = isConfigured(SERVICE_ENV.ocr.url);
   const translation = isConfigured(SERVICE_ENV.translation.url);
   const datastore = isConfigured(SERVICE_ENV.datastore.url);
+  const oidc = getOidcConfig();
 
   return [
+    {
+      key: 'identity',
+      purpose: 'Production authentication and identity-provider integration.',
+      state: oidc.mode === 'oidc'
+        ? (oidc.enabled ? 'configured' : 'not_configured')
+        : 'configured',
+      external: oidc.mode === 'oidc',
+      detail: oidc.mode === 'oidc'
+        ? (oidc.enabled
+          ? 'OIDC mode is configured for the owner identity provider; HTTPS and IdP reachability are deployment requirements.'
+          : 'OIDC mode is enabled but issuer/audience/client configuration is incomplete.')
+        : 'Development credential mode is active; local self-service identity must be disabled outside a pilot.',
+    },
     {
       key: 'datastore',
       purpose: 'Durable persistence of reports, evidence and products.',

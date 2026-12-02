@@ -20,9 +20,14 @@ product's own truthfulness rule (plan principle P7).
 | Identity service (OIDC issuer) | | ADR-02 | | |
 | Identity product & version | | ADR-02 | | |
 | Client id / redirect | | ADR-02 | | |
+| OIDC audience / role claim mapping | | SitMap client roles | | |
+| Identity database / persistent volume | | Keycloak PostgreSQL | | |
 | MFA posture | | Security | | |
 | TLS termination point | | ADR-02 | | |
 | Certificate issuer & expiry | | Security | | |
+| TLS certificate/key backup and rotation | | Owner PKI | | |
+| Keycloak database backup / restore evidence | | G6 | | |
+| Offline login evidence | | ADR-02 | | |
 | Development principals disabled? | yes/no | Security | | |
 
 ## 2. AI roles & model services (one row per role)

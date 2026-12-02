@@ -14,9 +14,13 @@ run per the release artefacts; substitute your own host names and paths.
 
 ### O1 — Start the server
 ```bash
-npm start                       # node src/server/main.ts, listens on :8080
+NODE_ENV=development npm start  # local-only profile, listens on 127.0.0.1:8081
 ```
 **Done when:** `GET /health` returns `{"status":"ok", ...}`.
+
+The owner-server profile is started with `docker compose up -d --build`; it
+requires the OIDC and certificate configuration in the inventory and publishes
+only the Caddy HTTP/HTTPS ports.
 
 ### O2 — Stop the server
 Stop the process (Ctrl-C, or `systemctl stop sitmap-api` under the systemd unit).
@@ -51,6 +55,17 @@ npm run acceptance
 3. Record the change in the configuration inventory and audit note.
 **Done when:** the capability is `configured` and a real call is marked
 `simulated: false`.
+
+### O7 — Verify identity and HTTPS
+1. Confirm `https://<app-host>/api/v1/auth/oidc/config` reports `mode: oidc` and
+   `enabled: true`.
+2. Confirm the browser trusts the installed certificate and client-network
+   access to the application over HTTP is unavailable.
+3. Sign in with an owner-provisioned Keycloak user and verify the SitMap role,
+   PUBLIC clearance and configured layer scope.
+4. Repeat the login test with external internet access disabled.
+**Done when:** the session is established through the local IdP and no direct
+API, Keycloak HTTP, or application HTTP port is reachable from client networks.
 
 ---
 

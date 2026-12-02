@@ -1,0 +1,22 @@
+$kind: http-request
+description: Reads the public identity mode and endpoints used by browser login.
+url: '{{baseUrl}}/auth/oidc/config'
+method: GET
+order: 1000
+headers:
+  Accept: application/json
+settings: {}
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test('OIDC configuration is returned', () => {
+        pm.response.to.have.status(200);
+      });
+
+      const body = pm.response.json();
+      pm.environment.set('oidcEnabled', String(body.enabled));
+      pm.test('configuration reports mode and enabled state', () => {
+        pm.expect(body.mode).to.be.oneOf(['development', 'oidc']);
+        pm.expect(body.enabled).to.be.a('boolean');
+      });

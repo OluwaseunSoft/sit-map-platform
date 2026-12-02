@@ -5,7 +5,14 @@ import type { ProblemCode, ProblemDetail } from '../domain.ts';
 import { ASSET_ENV, SERVICE_ENV, isConfigured, readConfig } from '../adapters/external.ts';
 import { ApiError } from './errors.ts';
 import { serveStatic } from './static.ts';
-import { createSession, resolveToken } from '../contexts/auth.ts';
+import {
+  createSession,
+  exchangeOidcSession,
+  getOidcConfig,
+  getOidcJwksUrl,
+  registerAccount,
+  resolveToken,
+} from '../contexts/auth.ts';
 import {
   createReport,
   getReport,
@@ -87,6 +94,11 @@ import { auditStore } from '../store/auditStore.ts';
 
 const WEB_ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..', 'web');
 
+function forwardedHttps(req: IncomingMessage): boolean {
+  const forwardedProto = req.headers['x-forwarded-proto'];
+  return typeof forwardedProto === 'string' && forwardedProto.trim().toLowerCase() === 'https';
+}
+
 /**
  * Required local dependencies, derived from the same environment seam every
  * adapter uses — never a hard-coded `ok`.
@@ -103,9 +115,12 @@ async function dependencyStatus(): Promise<Array<{ name: string; status: 'ok' | 
     try {
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), 1500);
-      const res = await fetch(url, { method: 'GET', signal: controller.signal });
-      clearTimeout(timer);
-      return res.ok ? 'ok' : 'unavailable';
+      try {
+        const res = await fetch(url, { method: 'GET', signal: controller.signal });
+        return res.ok ? 'ok' : 'unavailable';
+      } finally {
+        clearTimeout(timer);
+      }
     } catch {
       return 'unavailable';
     }
@@ -113,13 +128,20 @@ async function dependencyStatus(): Promise<Array<{ name: string; status: 'ok' | 
 
   const ai = readConfig(SERVICE_ENV.ai.url, SERVICE_ENV.ai.key);
   const tiles = isConfigured(ASSET_ENV.map_tiles);
+  const oidc = getOidcConfig();
+  const oidcJwksUrl = getOidcJwksUrl();
+  let identityStatus: 'ok' | 'unavailable' = 'ok';
+  if (oidc.mode === 'oidc') {
+    if (!oidc.enabled) identityStatus = 'unavailable';
+    else identityStatus = await probe(oidcJwksUrl);
+  }
 
   return [
     // The in-memory store is the live working set in this build, so the
     // datastore dependency is genuinely available even without a service.
     { name: 'datastore', status: 'ok' },
-    // The dev credential check is local and live; production delegates (ADR-02).
-    { name: 'identity', status: 'ok' },
+    // Development uses local credentials; OIDC mode requires a reachable Keycloak issuer.
+    { name: 'identity', status: identityStatus },
     { name: 'map_tiles', status: tiles ? 'ok' : 'unavailable' },
     { name: 'ai_gateway', status: ai ? await probe(`${ai.url}/models`) : 'unavailable' },
   ];
@@ -200,6 +222,18 @@ export function createApp() {
     const url = new URL(req.url ?? '/', 'http://localhost');
     const path = url.pathname.replace(/^\/api\/v1/, '') || '/';
     const method = req.method ?? 'GET';
+    const production = process.env.NODE_ENV?.trim().toLowerCase() === 'production';
+    const httpsRequired = production || process.env.SITMAP_REQUIRE_HTTPS?.trim().toLowerCase() === 'true';
+    if (httpsRequired && !forwardedHttps(req)) {
+      sendJson(res, 400, {
+        type: 'https://sitmap.local/problems/https-required',
+        title: 'HTTPS required',
+        status: 400,
+        code: 'validation_error',
+        detail: 'The owner-server deployment requires HTTPS through its trusted reverse proxy.',
+      });
+      return;
+    }
     // Populated once the session resolves, so a denial can be attributed.
     let actor: string | undefined;
 
@@ -218,13 +252,37 @@ export function createApp() {
       // ---- Dashboard SPA (unauthenticated static files) ----
       // The app itself is not secret; every API call it makes still requires a
       // session, so serving the shell openly changes no access rule.
-      if (method === 'GET' && (path === '/' || path.startsWith('/web/'))) {
-        const rel = path === '/' ? 'index.html' : path.slice('/web/'.length);
+      if (method === 'GET' && (path === '/' || path === '/login' || path === '/register' || path.startsWith('/web/'))) {
+        const rel = path === '/' ? 'index.html'
+          : path === '/login' ? 'login.html'
+            : path === '/register' ? 'register.html'
+              : path.slice('/web/'.length);
         const result = await serveStatic(WEB_ROOT, rel, res);
         if (result.handled) return;
       }
 
       // ---- Auth (unauthenticated) ----
+      if (method === 'GET' && path === '/auth/oidc/config') {
+        sendJson(res, 200, getOidcConfig());
+        return;
+      }
+
+      if (method === 'POST' && path === '/auth/oidc/session') {
+        const session = await exchangeOidcSession(await readJsonBody(req));
+        sendJson(res, 200, session);
+        return;
+      }
+
+      if (method === 'POST' && path === '/auth/register') {
+        const account = registerAccount(await readJsonBody(req));
+        audit(account.id, 'account.registration', account.id, 'Self-service viewer account registered.');
+        sendJson(res, 201, account, {
+          Location: `/api/v1/access/principals/${account.id}`,
+          'X-Audit-Id': auditId(),
+        });
+        return;
+      }
+
       if (method === 'POST' && path === '/auth/session') {
         const session = createSession(await readJsonBody(req));
         sendJson(res, 200, session);
@@ -232,7 +290,7 @@ export function createApp() {
       }
 
       // Everything below requires a valid session.
-      const principal = resolveToken(bearer(req));
+      const principal = await resolveToken(bearer(req));
       actor = principal.user.id;
 
       if (method === 'GET' && path === '/auth/session/me') {
