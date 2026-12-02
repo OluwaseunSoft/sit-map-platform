@@ -11,3 +11,4 @@ coverage/
 *.collection-run-executions.yaml
 # Office lock files
 ~$*
+docs/
