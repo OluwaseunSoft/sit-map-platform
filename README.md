@@ -35,8 +35,8 @@ This repository follows the programme plan in
 - Spreadsheet import (WS-04): values-only rows, validated per row with recovery
 - Overlay layers (WS-05 surface): user drawing/annotation containers with
   polygons, labels and **symbol objects**; one visibility flag per layer, hiding
-  never destructive, and a symbol object cannot be minted before the APP-6
-  edition is agreed
+  never destructive, and a SIDC symbol cannot be minted until a ratified APP-6
+  decision and a validated catalog are both present
 - Knowledge & retrieval (WS-11 boundary): document registry with checksum,
   citable chunks, and retrieval that re-checks scope; parsing/OCR/embedding
   honestly marked `simulated`
@@ -56,9 +56,9 @@ This repository follows the programme plan in
   bound to the revision they were made from, original account unchanged
 - Report rendering (WS-09 D6): LTR base direction + right alignment as
   **independent** settings, with bidi runs isolated inline and the spans listed
-- Symbol catalog (WS-05): basic presets with the APP-6 gate made explicit —
-  `app6_decided`/`app6_available`, and SIDC decoding unavailable until an edition
-  is agreed
+- Symbol catalog (WS-05): presets stay available and explicitly uncertified;
+  APP-6 requires a recorded ratification plus a non-empty validated catalog with
+  source/version/provenance, and encoding/decoding is limited to catalog entries
 - AI adapter seam (WS-10): the gateway selects a real OpenAI-compatible adapter
   when `SITMAP_AI_BASE_URL` is configured, else the marked stub; a configured but
   unreachable destination fails closed (`503 not_configured`)
@@ -95,7 +95,7 @@ changes and its lint passes.
 
 The production Compose profile runs Keycloak with PostgreSQL persistence and
 places both the API and Keycloak behind Caddy TLS termination. The API and
-Keycloak HTTP ports are private to the Compose network; only ports 80/443 are
+Keycloak HTTP ports are private to the Compose network; only HTTPS port 443 is
 published. Production mode requires OIDC and HTTPS, and local password accounts
 are disabled.
 
@@ -432,13 +432,12 @@ These are enforced in code and proven by tests, not just documented:
   identifiers, SIDCs and Arabic runs are wrapped for inline isolation and listed
   in the response; the source text inside each span is never rewritten.
 - **A preset is not a certified symbol.** Basic symbol presets carry
-  `app6_certified: false` and no SIDC code. Full APP-6 is gated: until an edition
-  is agreed, `app6_available` is false and SIDC **decoding** is unavailable —
-  structural shape is reported as *not* certification.
+  `app6_certified: false` and no SIDC code. Full APP-6 is gated: both a ratified
+  edition/profile and a validated catalog are required; entries are checked for
+  SIDC shape and uniqueness, not certified against a normative standard.
 - **A symbol object obeys the same APP-6 gate.** An overlay may hold a `symbol`
-  object with exactly one position; it cannot be minted before the edition is
-  agreed, and either an explicit `sidc` is validated or the fields are encoded
-  behind the gate — so a symbol and its meaning can never drift.
+  object with exactly one position; it cannot be minted before ratification and
+  catalog validation, and its SIDC must belong to that validated catalog.
 - **The AI adapter seam is fail-closed, not fallback-open.** When
   `SITMAP_AI_BASE_URL` is configured the gateway calls the real endpoint and
   returns `simulated: false`; when it is unreachable the call is refused
@@ -492,8 +491,8 @@ These are enforced in code and proven by tests, not just documented:
   is wired in this process — `configured`, `not_configured` or `in_memory` — and
   never what is planned, so a running API is not read as a provisioned deployment.
 - **SIDC encoding obeys the same gate as decoding.** A code is minted only once
-  the APP-6 edition is agreed, and the encoded affiliation and status decode back
-  — encoding and decoding cannot drift.
+  a ratified APP-6 decision and validated catalog are present, and the encoded
+  affiliation and status decode back — encoding and decoding cannot drift.
 - **The dashboard is a view, not an authority.** It renders only what the server
   authorises for the signed-in principal and shows denials as their typed `code`;
   it never computes a scope, a staleness or a permission of its own, and its
@@ -527,10 +526,10 @@ deliberately not faked:
   `SITMAP_DATASTORE_URL` is reported as configured when set but the working set is
   still in memory. Until it is wired the backup/restore and rollback drills in
   `docs/ops/ACCEPTANCE.md` are recorded **not performed**, not passed.
-- **The certified APP-6 symbol set** — the catalog, the gate, encoding, decoding
-  and catalog validation are built; the certified set itself depends on agreeing
-  the edition/profile ([ADR-03](docs/adr/ADR-03-app6-edition-and-symbol-scope.md))
-  and supplying a validated catalog through `POST /symbols/catalog/validate`.
+- **APP-6 conformance** — the gate, encoding, decoding and structural catalog
+  checks are built; the API does not certify conformance to an APP-6 publication.
+  The edition/profile decision remains for the named owner to ratify
+  ([ADR-03](docs/adr/ADR-03-app6-edition-and-symbol-scope.md)).
 - **The G1 decisions themselves** — map/tile stack, identity, APP-6 scope, AI
   roles and the data store are drafted as Proposed ADRs under
   [`docs/adr/`](docs/adr/README.md); they are the owner's to ratify, and delivery

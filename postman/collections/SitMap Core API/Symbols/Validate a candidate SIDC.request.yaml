@@ -13,7 +13,7 @@ body:
   type: json
   content: |-
       {
-        "sidc": "10031000161211000000"
+        "sidc": "1303100012PB001211"
       }
 auth:
   type: bearer
@@ -32,15 +32,10 @@ scripts:
 
       const body = pm.response.json();
 
-      pm.test('a gate-open validation is typed and, when valid, decoded', () => {
+      pm.test('the validated catalog SIDC is accepted and decoded', () => {
         pm.expect(body.sidc).to.be.a('string').and.not.empty;
-        pm.expect(body.valid).to.be.a('boolean');
-        if (body.valid) {
-          pm.expect(body.decoded).to.be.an('object');
-          pm.expect(body.decoded.affiliation).to.be.oneOf(['friend', 'hostile', 'neutral', 'unknown']);
-        } else {
-          pm.test('an invalid SIDC always names a reason', () => {
-            pm.expect(body.reason).to.be.a('string').and.not.empty;
-          });
-        }
+        pm.expect(body.sidc).to.eql('1303100012PB001211');
+        pm.expect(body.valid).to.eql(true);
+        pm.expect(body.decoded).to.be.an('object');
+        pm.expect(body.decoded.affiliation).to.eql('friend');
       });

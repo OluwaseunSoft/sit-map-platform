@@ -1,5 +1,4 @@
 $kind: http-request
-name: 'Establish an administrator session'
 description: |
   Establish a session for an administrator principal, so the access and audit
   surfaces run as a principal that may actually read and change them. The
@@ -28,6 +27,7 @@ scripts:
         pm.expect(body.access.permissions).to.include('access.read');
         pm.expect(body.access.permissions).to.include('access.write');
         pm.expect(body.access.permissions).to.include('audit.read');
+        pm.expect(body.access.permissions).to.include('symbols.manage');
       });
       if (body.token) {
         pm.environment.set('adminToken', body.token);

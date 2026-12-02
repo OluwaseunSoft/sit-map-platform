@@ -26,8 +26,9 @@ scripts:
 
       pm.test('the APP-6 gate state is explicit, not implied', () => {
         pm.expect(body).to.have.property('app6_decided');
+        pm.expect(body).to.have.property('app6_catalog_validated');
         pm.expect(body).to.have.property('app6_available');
-        pm.expect(body.app6_available).to.eql(body.app6_decided);
+        pm.expect(body.app6_available).to.eql(body.app6_decided && body.app6_catalog_validated);
       });
 
       pm.test('every preset is explicitly not APP-6 certified', () => {

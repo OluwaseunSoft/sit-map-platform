@@ -61,6 +61,7 @@ export const DEFAULT_ROLES: Role[] = [
     permissions: [
       'settings.read', 'settings.write', 'access.read', 'access.write',
       'audit.read', 'report.read', 'overlay.read', 'knowledge.read', 'ai.policy.read',
+      'symbols.manage',
     ],
   },
   {
@@ -106,7 +107,7 @@ export const KNOWN_PERMISSIONS = [
   'product.approve', 'product.export', 'collation.run', 'rfi.create', 'rfi.read',
   'rfi.answer', 'rfi.approve', 'ai.invoke', 'ai.policy.read', 'settings.read',
   'settings.write', 'overlay.read', 'overlay.edit', 'knowledge.upload',
-  'knowledge.read', 'access.read', 'access.write', 'audit.read',
+  'knowledge.read', 'access.read', 'access.write', 'audit.read', 'symbols.manage',
 ] as const;
 
 export const KNOWN_CLEARANCES: Classification[] = ['PUBLIC', 'INTERNAL', 'CONFIDENTIAL', 'RESTRICTED'];
@@ -139,6 +140,7 @@ export class AccessStore {
     const admin = principal('usr_admin_dev', 'Administrator (Dev)', ['administrator'], 'CONFIDENTIAL', [
       'settings.read', 'settings.write', 'access.read', 'access.write', 'audit.read',
       'report.read', 'overlay.read', 'knowledge.read', 'ai.policy.read', 'rfi.read',
+      'symbols.manage',
     ]);
 
     for (const p of [operator, reviewer, viewer, admin]) this.principals.set(p.id, p);

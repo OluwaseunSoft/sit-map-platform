@@ -1,0 +1,48 @@
+$kind: http-example
+name: OIDC identity validated and SitMap session established.
+request:
+  url: "{{baseUrl}}/auth/oidc/session"
+  method: POST
+  headers:
+    Accept: application/json
+  body:
+    type: json
+    content: |-
+      {
+        "code": "string",
+        "redirect_uri": "http://mGe.ugzkY1ZgRRvin7jnLmX2TJbFW1U0RdJ",
+        "code_verifier": "string"
+      }
+response:
+  statusCode: 200
+  statusText: OK
+  headers:
+    Content-Type: application/json
+  body:
+    type: json
+    content: |-
+      {
+        "token": "string",
+        "user": {
+          "id": "usr_01f1c4d90ab34e21b7c8d9e1",
+          "display_name": "string",
+          "roles": [
+            "viewer",
+            "viewer"
+          ]
+        },
+        "access": {
+          "org_id": "string",
+          "clearance": "RESTRICTED",
+          "allowed_layers": [
+            "string",
+            "string"
+          ],
+          "permissions": [
+            "report.ingest",
+            "report.ingest"
+          ]
+        },
+        "expires_at": "2013-09-16T12:02:21.630Z"
+      }
+order: 1000

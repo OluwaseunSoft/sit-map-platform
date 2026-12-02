@@ -16,7 +16,7 @@ request:
     content: |-
       {
         "affiliation": "neutral",
-        "function_id": "9",
+        "function_id": "110536",
         "status": "planned",
         "echelon": "s"
       }

@@ -29,32 +29,63 @@ async function login(username: string): Promise<string> {
 const getCatalog = (token: string) =>
   fetch(`${base}/symbols/catalog`, { headers: { Authorization: `Bearer ${token}` } });
 
-const setEdition = (token: string, edition: unknown) =>
+const setDecision = (token: string, edition: string | null, ratifiedOn = '2026-12-01') =>
   fetch(`${base}/symbols/app6-edition`, {
     method: 'PUT',
     headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-    body: JSON.stringify({ edition }),
+    body: JSON.stringify(edition === null
+      ? { edition: null }
+      : {
+        edition,
+        profile: 'Coalition training profile',
+        ratified_by: 'Product Owner and Sponsor',
+        ratified_on: ratifiedOn,
+        modifier_set: ['reinforced', 'reduced'],
+      }),
   });
 
-const validate = (token: string, sidc: string) =>
+const validateSidc = (token: string, sidc: string) =>
   fetch(`${base}/symbols/validate-sidc`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
     body: JSON.stringify({ sidc }),
   });
 
-// A structurally plausible SIDC: 10 digits + fields.
-const SAMPLE_SIDC = '10031000161211000000';
+const validateCatalog = (
+  token: string,
+  entries: unknown,
+  metadata: Record<string, unknown> = {
+    source: 'Owner-cleared APP-6 catalog',
+    version: '2026.1',
+    provenance: 'Approved catalog package SHA-256: test-fixture',
+  },
+) =>
+  fetch(`${base}/symbols/catalog/validate`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+    body: JSON.stringify({ ...metadata, entries }),
+  });
 
-test('the catalog starts with the APP-6 gate closed and offers basic presets', async () => {
+const encode = (token: string, body: Record<string, unknown>) =>
+  fetch(`${base}/symbols/encode`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+    body: JSON.stringify(body),
+  });
+
+const SAMPLE_SIDC = '10031000161211000000';
+const ENCODED_HOSTILE_PLANNED = '1603100012AB001211';
+const VALID_CATALOG_ENTRY = { id: 'sample-unit', sidc: SAMPLE_SIDC };
+
+test('the catalog starts closed and offers basic presets', async () => {
   const token = await login('usr_operator_dev');
-  const res = await getCatalog(token);
-  assert.equal(res.status, 200);
-  const catalog = await res.json();
+  const catalog = await (await getCatalog(token)).json();
 
   assert.equal(catalog.app6_decided, false);
+  assert.equal(catalog.app6_catalog_validated, false);
   assert.equal(catalog.app6_available, false);
   assert.equal(catalog.app6_edition, null);
+  assert.equal(catalog.catalog, null);
   assert.ok(catalog.presets.length > 0);
 });
 
@@ -67,151 +98,193 @@ test('every preset is explicitly not APP-6 certified and carries no SIDC', async
   assert.ok(catalog.limitations.join(' ').includes('not constitute APP-6 certification'));
 });
 
-test('while the gate is closed, a structurally valid SIDC is not validated as certified', async () => {
-  const token = await login('usr_operator_dev');
-  const res = await validate(token, SAMPLE_SIDC);
-  assert.equal(res.status, 200);
-  const result = await res.json();
+test('a valid catalog cannot open the gate before decision ratification', async () => {
+  const admin = await login('usr_admin_dev');
+  const result = await (await validateCatalog(admin, [VALID_CATALOG_ENTRY])).json();
 
-  assert.equal(result.valid, false);
-  assert.equal(result.decoded, undefined, 'no decoding while the edition is undecided');
-  assert.match(result.reason, /edition\/profile has not been agreed/i);
+  assert.equal(result.candidate_valid, false);
+  assert.equal(result.catalog_validated, false);
+  assert.equal(result.app6_available, false);
+  assert.match(result.entries[0].reason, /must be ratified/i);
 });
 
-test('a malformed SIDC is refused on shape alone, regardless of the gate', async () => {
-  const token = await login('usr_operator_dev');
-  const result = await (await validate(token, 'nope')).json();
-  assert.equal(result.valid, false);
-  assert.match(result.reason, /15 alphanumeric characters/i);
-});
+test('ratification alone does not open the gate; a validated catalog does', async () => {
+  const admin = await login('usr_admin_dev');
+  const decisionResponse = await setDecision(admin, 'APP-6 D');
+  assert.equal(decisionResponse.status, 200);
+  assert.ok(decisionResponse.headers.get('X-Audit-Id'));
+  const decision = await decisionResponse.json();
+  assert.equal(decision.app6_decided, true);
+  assert.equal(decision.app6_available, false);
+  assert.equal(decision.app6_edition, 'APP-6 D');
+  assert.equal(decision.app6_profile, 'Coalition training profile');
+  assert.equal(decision.app6_ratified_by, 'Product Owner and Sponsor');
+  assert.deepEqual(decision.app6_modifier_set, ['reinforced', 'reduced']);
 
-test('recording an edition opens the gate and enables decoding', async () => {
-  const token = await login('usr_operator_dev');
-  const res = await setEdition(token, 'APP-6 D');
-  assert.equal(res.status, 200);
-  assert.ok(res.headers.get('X-Audit-Id'));
-  const catalog = await res.json();
-  assert.equal(catalog.app6_decided, true);
+  const validationResponse = await validateCatalog(admin, [VALID_CATALOG_ENTRY]);
+  assert.equal(validationResponse.status, 200);
+  assert.ok(validationResponse.headers.get('X-Audit-Id'));
+  const validation = await validationResponse.json();
+  assert.equal(validation.candidate_valid, true);
+  assert.equal(validation.catalog_validated, true);
+  assert.equal(validation.app6_available, true);
+
+  const catalog = await (await getCatalog(admin)).json();
   assert.equal(catalog.app6_available, true);
-  assert.equal(catalog.app6_edition, 'APP-6 D');
+  assert.equal(catalog.catalog.source, 'Owner-cleared APP-6 catalog');
+  assert.equal(catalog.catalog.version, '2026.1');
+  assert.equal(catalog.catalog.entries.length, 1);
 
-  const validated = await (await validate(token, SAMPLE_SIDC)).json();
-  assert.equal(validated.valid, true);
-  assert.ok(validated.decoded, 'decoding is available once the edition is agreed');
-  assert.ok(['friend', 'hostile', 'neutral', 'unknown'].includes(validated.decoded.affiliation));
+  const decoded = await (await validateSidc(admin, SAMPLE_SIDC)).json();
+  assert.equal(decoded.valid, true);
+  assert.ok(decoded.decoded);
 
-  // Leave the gate closed again for any following tests in this file.
-  await setEdition(token, null);
+  await setDecision(admin, null);
 });
 
-test('setting edition to null closes the gate again', async () => {
-  const token = await login('usr_operator_dev');
-  await setEdition(token, 'APP-6 D');
-  await setEdition(token, null);
-  const catalog = await (await getCatalog(token)).json();
-  assert.equal(catalog.app6_decided, false);
-  assert.equal(catalog.app6_available, false);
+test('SIDCs outside the validated catalog do not decode', async () => {
+  const admin = await login('usr_admin_dev');
+  await setDecision(admin, 'APP-6 D');
+  await validateCatalog(admin, [VALID_CATALOG_ENTRY]);
+
+  try {
+    const result = await (await validateSidc(admin, '10031000161211000001')).json();
+    assert.equal(result.valid, false);
+    assert.match(result.reason, /not present in the validated catalog/i);
+  } finally {
+    await setDecision(admin, null);
+  }
 });
 
-test('a viewer may read the catalog but may not change the edition', async () => {
-  const viewer = await login('usr_viewer_dev');
-  assert.equal((await getCatalog(viewer)).status, 200);
+test('changing or withdrawing a decision invalidates the previously validated catalog', async () => {
+  const admin = await login('usr_admin_dev');
+  await setDecision(admin, 'APP-6 D');
+  await validateCatalog(admin, [VALID_CATALOG_ENTRY]);
 
-  const res = await setEdition(viewer, 'APP-6 D');
-  assert.equal(res.status, 403);
-  assert.equal((await res.json()).code, 'permission_denied');
+  const changed = await setDecision(admin, 'APP-6 E');
+  const changedCatalog = await changed.json();
+  assert.equal(changedCatalog.app6_decided, true);
+  assert.equal(changedCatalog.app6_catalog_validated, false);
+  assert.equal(changedCatalog.app6_available, false);
+  assert.equal(changedCatalog.catalog, null);
+
+  await setDecision(admin, null);
+  const closed = await (await getCatalog(admin)).json();
+  assert.equal(closed.app6_decided, false);
+  assert.equal(closed.app6_catalog_validated, false);
+  assert.equal(closed.app6_available, false);
 });
 
-test('an edition change without the edition field is a validation error', async () => {
-  const token = await login('usr_operator_dev');
+test('a non-administrator cannot ratify an edition or activate a catalog', async () => {
+  const operator = await login('usr_operator_dev');
+  assert.equal((await setDecision(operator, 'APP-6 D')).status, 403);
+  assert.equal((await validateCatalog(operator, [VALID_CATALOG_ENTRY])).status, 403);
+});
+
+test('an invalid decision is rejected with all missing ratification fields named', async () => {
+  const admin = await login('usr_admin_dev');
   const res = await fetch(`${base}/symbols/app6-edition`, {
     method: 'PUT',
-    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-    body: JSON.stringify({}),
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${admin}` },
+    body: JSON.stringify({ edition: 'APP-6 D' }),
   });
-  assert.equal(res.status, 422);
-  assert.equal((await res.json()).code, 'validation_error');
-});
-
-const encode = (token: string, body: Record<string, unknown>) =>
-  fetch(`${base}/symbols/encode`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-    body: JSON.stringify(body),
-  });
-
-const validateCatalog = (token: string, entries: unknown) =>
-  fetch(`${base}/symbols/catalog/validate`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-    body: JSON.stringify({ entries }),
-  });
-
-test('encoding a SIDC is refused while the APP-6 gate is closed', async () => {
-  const token = await login('usr_operator_dev');
-  await setEdition(token, null);
-  const res = await encode(token, { affiliation: 'friend', function_id: '1211' });
   assert.equal(res.status, 422);
   const problem = await res.json();
-  assert.match(problem.errors[0].message, /edition\/profile has not been agreed/i);
+  assert.ok(problem.errors.some((error: { field: string }) => error.field === 'profile'));
+  assert.ok(problem.errors.some((error: { field: string }) => error.field === 'ratified_by'));
+  assert.ok(problem.errors.some((error: { field: string }) => error.field === 'ratified_on'));
+  assert.ok(problem.errors.some((error: { field: string }) => error.field === 'modifier_set'));
 });
 
-test('with the gate open, encoding produces a SIDC whose affiliation field decodes back', async () => {
-  const token = await login('usr_operator_dev');
-  await setEdition(token, 'APP-6 D');
+test('a ratification date must be a real calendar date', async () => {
+  const admin = await login('usr_admin_dev');
+  const res = await setDecision(admin, 'APP-6 D', '2026-02-31');
+  assert.equal(res.status, 422);
+  const problem = await res.json();
+  assert.ok(problem.errors.some((error: { field: string }) => error.field === 'ratified_on'));
+});
+
+test('malformed SIDCs and duplicate catalog ids or SIDCs invalidate a candidate', async () => {
+  const admin = await login('usr_admin_dev');
+  await setDecision(admin, 'APP-6 D');
   try {
-    const res = await encode(token, { affiliation: 'hostile', status: 'planned', echelon: 'B', function_id: '1211' });
+    const result = await (await validateCatalog(admin, [
+      { id: 'duplicate', sidc: SAMPLE_SIDC },
+      { id: 'duplicate', sidc: SAMPLE_SIDC },
+      { id: 'bad-shape', sidc: 'nope' },
+    ])).json();
+    assert.equal(result.candidate_valid, false);
+    assert.equal(result.catalog_validated, false);
+    assert.equal(result.app6_available, false);
+    assert.equal(result.invalid_count, 3);
+    assert.match(result.entries[0].reason, /ids must be unique/i);
+    assert.match(result.entries[0].reason, /SIDCs must be unique/i);
+    assert.match(result.entries[2].reason, /15 alphanumeric characters/i);
+  } finally {
+    await setDecision(admin, null);
+  }
+});
+
+test('catalog validation requires provenance and a non-empty entries array', async () => {
+  const admin = await login('usr_admin_dev');
+  for (const entries of [[], undefined]) {
+    const res = await fetch(`${base}/symbols/catalog/validate`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${admin}` },
+      body: JSON.stringify({
+        source: 'catalog',
+        version: '1',
+        provenance: 'owner-supplied',
+        ...(entries === undefined ? {} : { entries }),
+      }),
+    });
+    assert.equal(res.status, 422);
+  }
+});
+
+test('encoding is refused until both decision and catalog are available', async () => {
+  const admin = await login('usr_admin_dev');
+  const res = await encode(admin, { affiliation: 'friend', function_id: '1211' });
+  assert.equal(res.status, 422);
+  assert.match((await res.json()).errors[0].message, /ratified.*validated catalog/i);
+});
+
+test('encoding only produces SIDCs included in the validated catalog', async () => {
+  const admin = await login('usr_admin_dev');
+  await setDecision(admin, 'APP-6 D');
+  await validateCatalog(admin, [{ id: 'hostile-planned', sidc: ENCODED_HOSTILE_PLANNED }]);
+  try {
+    const res = await encode(admin, {
+      affiliation: 'hostile',
+      status: 'planned',
+      echelon: 'B',
+      function_id: '1211',
+    });
     assert.equal(res.status, 200);
     const body = await res.json();
-    assert.equal(body.fields.affiliation, 'hostile');
+    assert.equal(body.sidc, ENCODED_HOSTILE_PLANNED);
 
-    // The encoded code decodes back to the affiliation we put in.
-    const validated = await (await validate(token, body.sidc)).json();
-    assert.equal(validated.valid, true);
-    assert.equal(validated.decoded.affiliation, 'hostile');
-    assert.equal(validated.decoded.status, 'planned');
+    const decoded = await (await validateSidc(admin, body.sidc)).json();
+    assert.equal(decoded.valid, true);
+    assert.equal(decoded.decoded.affiliation, 'hostile');
+    assert.equal(decoded.decoded.status, 'planned');
+
+    const absent = await encode(admin, { affiliation: 'friend', function_id: '1' });
+    assert.equal(absent.status, 422);
+    assert.match((await absent.json()).errors[0].message, /not present in the validated catalog/i);
   } finally {
-    await setEdition(token, null);
+    await setDecision(admin, null);
   }
 });
 
 test('an encode request with a bad function id is a validation error', async () => {
-  const token = await login('usr_operator_dev');
-  await setEdition(token, 'APP-6 D');
+  const admin = await login('usr_admin_dev');
+  await setDecision(admin, 'APP-6 D');
+  await validateCatalog(admin, [VALID_CATALOG_ENTRY]);
   try {
-    const res = await encode(token, { affiliation: 'friend', function_id: 'not-digits' });
+    const res = await encode(admin, { affiliation: 'friend', function_id: 'not-digits' });
     assert.equal(res.status, 422);
   } finally {
-    await setEdition(token, null);
+    await setDecision(admin, null);
   }
-});
-
-test('catalog validation reports a per-entry result with reasons', async () => {
-  const token = await login('usr_operator_dev');
-  await setEdition(token, 'APP-6 D');
-  try {
-    const res = await validateCatalog(token, [
-      { id: 'good', sidc: SAMPLE_SIDC },
-      { id: 'bad', sidc: 'nope' },
-    ]);
-    assert.equal(res.status, 200);
-    const body = await res.json();
-    assert.equal(body.valid_count, 1);
-    assert.equal(body.invalid_count, 1);
-    const bad = body.entries.find((e: { id: string }) => e.id === 'bad');
-    assert.equal(bad.valid, false);
-    assert.ok(bad.reason.length > 0);
-  } finally {
-    await setEdition(token, null);
-  }
-});
-
-test('catalog validation requires an entries array', async () => {
-  const token = await login('usr_operator_dev');
-  const res = await fetch(`${base}/symbols/catalog/validate`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-    body: JSON.stringify({}),
-  });
-  assert.equal(res.status, 422);
 });

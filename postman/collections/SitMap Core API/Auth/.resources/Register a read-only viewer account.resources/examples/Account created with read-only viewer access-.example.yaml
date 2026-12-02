@@ -1,0 +1,45 @@
+$kind: http-example
+name: Account created with read-only viewer access.
+request:
+  url: "{{baseUrl}}/auth/register"
+  method: POST
+  headers:
+    Accept: application/json
+  body:
+    type: json
+    content: |-
+      {
+        "username": "IWwKhJFc",
+        "display_name": "string",
+        "password": "stringstring"
+      }
+response:
+  statusCode: 201
+  statusText: Created
+  headers:
+    Location: https://KAAvJsHdPXxJiMkYdpEDiAnBYy.gxmpmcJno5N37Z7
+    X-Audit-Id: string
+    Content-Type: application/json
+  body:
+    type: json
+    content: |-
+      {
+        "id": "usr_rh95cr1qqrj",
+        "display_name": "string",
+        "roles": [
+          "string",
+          "string"
+        ],
+        "active": true,
+        "org_id": "string",
+        "clearance": "CONFIDENTIAL",
+        "allowed_layers": [
+          "string",
+          "string"
+        ],
+        "permissions": [
+          "string",
+          "string"
+        ]
+      }
+order: 1000

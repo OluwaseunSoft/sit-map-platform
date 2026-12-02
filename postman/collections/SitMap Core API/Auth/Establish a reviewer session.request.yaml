@@ -1,5 +1,4 @@
 $kind: http-request
-name: 'Establish a reviewer session'
 description: |
   Establish a session for a reviewer principal, so the approval step runs as a
   principal separate from the one that authored the assessment. This proves the

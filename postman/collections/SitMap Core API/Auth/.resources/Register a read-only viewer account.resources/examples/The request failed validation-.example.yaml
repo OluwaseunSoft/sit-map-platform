@@ -1,19 +1,17 @@
 $kind: http-example
 name: The request failed validation.
 request:
-  url: "{{baseUrl}}/symbols/app6-edition"
-  method: PUT
+  url: "{{baseUrl}}/auth/register"
+  method: POST
   headers:
-    - key: Authorization
-      value: Bearer <token>
-      description: "Added as a part of security scheme: bearer"
-    - key: Accept
-      value: application/json
+    Accept: application/json
   body:
     type: json
     content: |-
       {
-        "edition": "string"
+        "username": "IWwKhJFc",
+        "display_name": "string",
+        "password": "stringstring"
       }
 response:
   statusCode: 422
@@ -36,4 +34,4 @@ response:
           }
         ]
       }
-order: 4000
+order: 3000

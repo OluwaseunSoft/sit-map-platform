@@ -1,19 +1,17 @@
 $kind: http-example
 name: No valid session.
 request:
-  url: "{{baseUrl}}/symbols/app6-edition"
-  method: PUT
+  url: "{{baseUrl}}/auth/oidc/session"
+  method: POST
   headers:
-    - key: Authorization
-      value: Bearer <token>
-      description: "Added as a part of security scheme: bearer"
-    - key: Accept
-      value: application/json
+    Accept: application/json
   body:
     type: json
     content: |-
       {
-        "edition": "string"
+        "code": "string",
+        "redirect_uri": "http://mGe.ugzkY1ZgRRvin7jnLmX2TJbFW1U0RdJ",
+        "code_verifier": "string"
       }
 response:
   statusCode: 401

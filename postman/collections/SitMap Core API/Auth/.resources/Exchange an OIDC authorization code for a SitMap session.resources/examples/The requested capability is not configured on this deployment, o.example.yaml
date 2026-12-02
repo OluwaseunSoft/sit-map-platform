@@ -1,0 +1,32 @@
+$kind: http-example
+name: |
+  The requested capability is not configured on this deployment, or the configured service was unreachable. The platform denies rather than substituting a stub.
+request:
+  url: "{{baseUrl}}/auth/oidc/session"
+  method: POST
+  headers:
+    Accept: application/json
+  body:
+    type: json
+    content: |-
+      {
+        "code": "string",
+        "redirect_uri": "http://mGe.ugzkY1ZgRRvin7jnLmX2TJbFW1U0RdJ",
+        "code_verifier": "string"
+      }
+response:
+  statusCode: 503
+  statusText: Service Unavailable
+  headers:
+    Content-Type: application/json
+  body:
+    type: json
+    content: |-
+      {
+        "type": "https://sitmap.local/problems/not-configured",
+        "title": "Not configured",
+        "status": 503,
+        "code": "not_configured",
+        "detail": "No machine-translation service is configured."
+      }
+order: 4000

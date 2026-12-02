@@ -189,17 +189,42 @@ test('a viewer can list overlays (empty) but a reviewer sees only its own', asyn
   assert.deepEqual(await res.json(), []);
 });
 
-async function setEdition(token: string, edition: string | null) {
-  return fetch(`${base}/symbols/app6-edition`, {
+async function setEdition(token: string, edition: string | null, sidcs: string[] = []) {
+  const decision = await fetch(`${base}/symbols/app6-edition`, {
     method: 'PUT',
     headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-    body: JSON.stringify({ edition }),
+    body: JSON.stringify(edition === null
+      ? { edition: null }
+      : {
+        edition,
+        profile: 'Coalition training profile',
+        ratified_by: 'Product Owner and Sponsor',
+        ratified_on: '2026-12-01',
+        modifier_set: [],
+      }),
   });
+  assert.equal(decision.status, 200);
+  if (edition !== null) {
+    const validation = await fetch(`${base}/symbols/catalog/validate`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+      body: JSON.stringify({
+        source: 'Test catalog',
+        version: '1',
+        provenance: 'Automated test fixture',
+        entries: sidcs.map((sidc, index) => ({ id: `symbol-${index}`, sidc })),
+      }),
+    });
+    assert.equal(validation.status, 200);
+    assert.equal((await validation.json()).app6_available, sidcs.length > 0);
+  }
+  return decision;
 }
 
 test('a symbol object cannot be minted before the APP-6 edition is agreed', async () => {
   const token = await login('usr_operator_dev');
-  await setEdition(token, null); // ensure the gate is closed
+  const admin = await login('usr_admin_dev');
+  await setEdition(admin, null); // ensure the gate is closed
   const layer = await makeLayer(token);
 
   const res = await fetch(`${base}/overlays/${layer.id}/objects`, {
@@ -215,12 +240,13 @@ test('a symbol object cannot be minted before the APP-6 edition is agreed', asyn
   assert.equal(res.status, 422);
   const problem = await res.json();
   assert.equal(problem.code, 'validation_error');
-  assert.match(problem.errors[0].message, /APP-6 edition\/profile to be agreed/i);
+  assert.match(problem.errors[0].message, /ratified APP-6 edition\/profile and validated catalog/i);
 });
 
 test('with the edition agreed, a symbol object stores its encoded SIDC', async () => {
   const token = await login('usr_operator_dev');
-  await setEdition(token, 'APP-6 D');
+  const admin = await login('usr_admin_dev');
+  await setEdition(admin, 'APP-6 D', ['1603100012P-121100']);
   try {
     const layer = await makeLayer(token);
     const res = await fetch(`${base}/overlays/${layer.id}/objects`, {
@@ -242,13 +268,14 @@ test('with the edition agreed, a symbol object stores its encoded SIDC', async (
     assert.equal(typeof obj.sidc, 'string');
     assert.equal(obj.label, 'Armour');
   } finally {
-    await setEdition(token, null);
+    await setEdition(admin, null);
   }
 });
 
 test('a symbol object requires exactly one position', async () => {
   const token = await login('usr_operator_dev');
-  await setEdition(token, 'APP-6 D');
+  const admin = await login('usr_admin_dev');
+  await setEdition(admin, 'APP-6 D', ['1003100012P-121100']);
   try {
     const layer = await makeLayer(token);
     const res = await fetch(`${base}/overlays/${layer.id}/objects`, {
@@ -267,6 +294,6 @@ test('a symbol object requires exactly one position', async () => {
     const problem = await res.json();
     assert.ok(problem.errors.some((e: { field: string }) => e.field === 'positions'));
   } finally {
-    await setEdition(token, null);
+    await setEdition(admin, null);
   }
 });

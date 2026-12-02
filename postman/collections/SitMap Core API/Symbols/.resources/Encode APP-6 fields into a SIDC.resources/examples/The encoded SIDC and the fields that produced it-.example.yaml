@@ -14,7 +14,7 @@ request:
     content: |-
       {
         "affiliation": "neutral",
-        "function_id": "9",
+        "function_id": "110536",
         "status": "planned",
         "echelon": "s"
       }
@@ -30,7 +30,7 @@ response:
         "sidc": "string",
         "fields": {
           "affiliation": "neutral",
-          "status": "present",
+          "status": "anticipated",
           "echelon": "string",
           "function_id": "string"
         }
