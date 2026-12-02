@@ -1,0 +1,27 @@
+$kind: http-example
+name: Public OIDC login configuration and identity mode.
+request:
+  url: "{{baseUrl}}/auth/oidc/config"
+  method: GET
+  headers:
+    Accept: application/json
+  body:
+    type: text
+    content: ""
+response:
+  statusCode: 200
+  statusText: OK
+  headers:
+    Content-Type: application/json
+  body:
+    type: json
+    content: |-
+      {
+        "enabled": false,
+        "mode": "development",
+        "issuer": "http://ZgOsGQIlaeCdnoMSwHkYXseCx.tyqyUAgYBe,YUEguUvvw+u9klNk,s2",
+        "client_id": "string",
+        "authorization_endpoint": "https://ziUJtcRCUhfvnyNnC.waexETZloFU4EQaSWyrWg70YcvNlWBwzZB69qU0ekTg-AVheD",
+        "token_endpoint": "https://iUGOriELoxuNLqxxEvHfAKCHdDVqyTq.mpqzcrZ+c"
+      }
+order: 1000

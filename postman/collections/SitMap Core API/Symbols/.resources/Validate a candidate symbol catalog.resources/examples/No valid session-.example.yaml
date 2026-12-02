@@ -13,12 +13,10 @@ request:
     type: json
     content: |-
       {
+        "source": "string",
+        "version": "string",
+        "provenance": "string",
         "entries": [
-          {
-            "id": "string",
-            "sidc": "string",
-            "label": "string"
-          },
           {
             "id": "string",
             "sidc": "string",

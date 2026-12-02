@@ -1,7 +1,12 @@
 $kind: http-request
 description: |
-  Validates a set of candidate catalog entries against the agreed edition,
-  returning a per-entry result with a reason for each invalid one.
+  Structurally validates a non-empty candidate catalog while a ratified APP-6
+  edition/profile is recorded. A catalog source, version and provenance are
+  required.
+  The gate opens only if the edition has been ratified and every entry has
+  a valid, unique SIDC and unique id. Validation checks structural SIDC
+  shape and uniqueness; it does not claim APP-6 certification. Only a
+  passing catalog is retained. Requires the `symbols.manage` permission.
 url: "{{baseUrl}}/symbols/catalog/validate"
 method: POST
 headers:
@@ -11,26 +16,24 @@ body:
   type: json
   content: |-
       {
+        "source": "Test fixture catalog",
+        "version": "2026.1",
+        "provenance": "Automated contract-test fixture",
         "entries": [
           {
             "id": "sample-valid",
             "label": "Sample unit",
-            "sidc": "1603100012PB001211"
-          },
-          {
-            "id": "sample-bad",
-            "label": "Malformed",
-            "sidc": "not-a-sidc"
+            "sidc": "1303100012PB001211"
           }
         ]
       }
 auth:
   type: bearer
   credentials:
-    token: "{{bearerToken}}"
+    token: "{{adminToken}}"
 settings: {}
 examples: ./.resources/Validate a candidate symbol catalog.resources/examples
-order: 5000
+order: 2500
 scripts:
   - type: afterResponse
     language: text/javascript
@@ -41,14 +44,15 @@ scripts:
 
       const body = pm.response.json();
 
-      pm.test('each entry gets a verdict and invalid ones name a reason', () => {
+      pm.test('the owner catalog passes structural and uniqueness checks', () => {
         pm.expect(body.entries).to.be.an('array').with.length.greaterThan(0);
-        body.entries.forEach(e => {
-          pm.expect(e.valid).to.be.a('boolean');
-          if (!e.valid) pm.expect(e.reason).to.be.a('string').and.not.empty;
-        });
+        pm.expect(body.candidate_valid).to.eql(true);
+        pm.expect(body.catalog_validated).to.eql(true);
+        pm.expect(body.app6_available).to.eql(true);
       });
 
-      pm.test('the counts agree with the per-entry verdicts', () => {
+      pm.test('the validation is audited and all submitted entries passed', () => {
+        pm.expect(pm.response.headers.has('X-Audit-Id')).to.be.true;
         pm.expect(body.valid_count + body.invalid_count).to.eql(body.entries.length);
+        pm.expect(body.invalid_count).to.eql(0);
       });

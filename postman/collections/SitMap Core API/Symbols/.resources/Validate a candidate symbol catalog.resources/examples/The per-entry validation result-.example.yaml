@@ -13,16 +13,14 @@ request:
     type: json
     content: |-
       {
+        "source": "Test fixture catalog",
+        "version": "2026.1",
+        "provenance": "Automated contract-test fixture",
         "entries": [
           {
-            "id": "string",
-            "sidc": "string",
-            "label": "string"
-          },
-          {
-            "id": "string",
-            "sidc": "string",
-            "label": "string"
+            "id": "sample-valid",
+            "sidc": "1303100012PB001211",
+            "label": "Sample unit"
           }
         ]
       }
@@ -37,17 +35,14 @@ response:
       {
         "entries": [
           {
-            "id": "string",
-            "valid": false,
-            "reason": "string"
-          },
-          {
-            "id": "string",
-            "valid": true,
-            "reason": "string"
+            "id": "sample-valid",
+            "valid": true
           }
         ],
-        "valid_count": 4399,
-        "invalid_count": 5416
+        "valid_count": 1,
+        "invalid_count": 0,
+        "candidate_valid": true,
+        "catalog_validated": true,
+        "app6_available": true
       }
 order: 1000

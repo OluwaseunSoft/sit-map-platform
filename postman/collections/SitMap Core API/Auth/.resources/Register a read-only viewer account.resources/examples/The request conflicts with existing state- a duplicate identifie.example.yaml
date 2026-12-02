@@ -1,0 +1,32 @@
+$kind: http-example
+name: |
+  The request conflicts with existing state: a duplicate identifier or name, or a change that would leave the deployment in an invalid state.
+request:
+  url: "{{baseUrl}}/auth/register"
+  method: POST
+  headers:
+    Accept: application/json
+  body:
+    type: json
+    content: |-
+      {
+        "username": "IWwKhJFc",
+        "display_name": "string",
+        "password": "stringstring"
+      }
+response:
+  statusCode: 409
+  statusText: Conflict
+  headers:
+    Content-Type: application/json
+  body:
+    type: json
+    content: |-
+      {
+        "type": "https://sitmap.local/problems/conflict",
+        "title": "Conflict",
+        "status": 409,
+        "code": "conflict",
+        "detail": "A principal with that identifier already exists."
+      }
+order: 2000

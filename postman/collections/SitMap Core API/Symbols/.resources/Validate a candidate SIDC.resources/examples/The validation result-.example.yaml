@@ -28,8 +28,8 @@ response:
         "valid": true,
         "reason": "string",
         "decoded": {
-          "affiliation": "friend",
-          "status": "anticipated"
+          "affiliation": "neutral",
+          "status": "planned"
         }
       }
 order: 1000

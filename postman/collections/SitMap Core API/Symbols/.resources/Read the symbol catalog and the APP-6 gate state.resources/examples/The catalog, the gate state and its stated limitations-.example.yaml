@@ -22,22 +22,43 @@ response:
     content: |-
       {
         "app6_edition": "string",
+        "app6_profile": "string",
+        "app6_ratified_by": "string",
+        "app6_ratified_on": "2014-05-15",
+        "app6_modifier_set": [
+          "string",
+          "string"
+        ],
         "app6_decided": false,
-        "app6_available": false,
+        "app6_catalog_validated": true,
+        "app6_available": true,
+        "catalog": {
+          "source": "string",
+          "version": "string",
+          "provenance": "string",
+          "entries": [
+            {
+              "value": "<Error: Too many levels of nesting to fake this schema>"
+            },
+            {
+              "value": "<Error: Too many levels of nesting to fake this schema>"
+            }
+          ]
+        },
         "presets": [
           {
             "id": "string",
             "label": "string",
-            "category": "installation",
-            "affiliation": "friend",
+            "category": "activity",
+            "affiliation": "neutral",
             "app6_certified": true
           },
           {
             "id": "string",
             "label": "string",
-            "category": "equipment",
-            "affiliation": "hostile",
-            "app6_certified": true
+            "category": "installation",
+            "affiliation": "neutral",
+            "app6_certified": false
           }
         ],
         "limitations": [

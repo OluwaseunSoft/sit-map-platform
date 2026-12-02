@@ -23,7 +23,6 @@ const base = join(root, 'postman', 'collections', 'SitMap Core API');
  */
 const REVIEWER_SESSION_FILE = () => join(folder('Auth'), 'Establish a reviewer session.request.yaml');
 const REVIEWER_SESSION = `$kind: http-request
-name: 'Establish a reviewer session'
 description: |
   Establish a session for a reviewer principal, so the approval step runs as a
   principal separate from the one that authored the assessment. This proves the
@@ -59,18 +58,17 @@ order: 2000
 `;
 
 /**
- * An administrator session. Access administration and the audit trail are
- * administrative surfaces; exercising them positively requires a principal that
- * holds `access.read`/`access.write` and `audit.read`, so the run proves the
- * surfaces work rather than only that they deny.
+ * An administrator session. Access administration, the audit trail, and
+ * APP-6 catalog management require the administrator's corresponding
+ * permissions, so the run proves those surfaces work rather than only that
+ * they deny.
  */
 const ADMIN_SESSION_FILE = () => join(folder('Auth'), 'Establish an administrator session.request.yaml');
 const ADMIN_SESSION = `$kind: http-request
-name: 'Establish an administrator session'
 description: |
-  Establish a session for an administrator principal, so the access and audit
-  surfaces run as a principal that may actually read and change them. The
-  operator session would only ever prove the denial path.
+  Establish a session for an administrator principal, so the access, audit and
+  symbol-management surfaces run as a principal that may actually use them.
+  The operator session would only ever prove the denial path.
 url: "{{baseUrl}}/auth/session"
 method: POST
 headers:
@@ -95,6 +93,7 @@ scripts:
         pm.expect(body.access.permissions).to.include('access.read');
         pm.expect(body.access.permissions).to.include('access.write');
         pm.expect(body.access.permissions).to.include('audit.read');
+        pm.expect(body.access.permissions).to.include('symbols.manage');
       });
       if (body.token) {
         pm.environment.set('adminToken', body.token);
@@ -124,6 +123,13 @@ const BODIES = {
   [requestFile('Auth', 'Establish an authenticated session')]: {
     username: '{{username}}',
     password: '{{password}}',
+  },
+  [requestFile('Symbols', 'Record or withdraw a ratified APP-6 edition')]: {
+    edition: 'APP-6 D',
+    profile: 'Coalition training profile',
+    ratified_by: 'Product Owner and Sponsor (test fixture)',
+    ratified_on: '2026-12-01',
+    modifier_set: ['reinforced', 'reduced'],
   },
   [requestFile('Reports', 'Submit a report')]: {
     provenance: {
@@ -302,7 +308,7 @@ const BODIES = {
     format: 'markdown',
   },
   [requestFile('Symbols', 'Validate a candidate SIDC')]: {
-    sidc: '10031000161211000000',
+    sidc: '1303100012PB001211',
   },
   [requestFile('Symbols', 'Encode APP-6 fields')]: {
     affiliation: 'friend',
@@ -311,9 +317,11 @@ const BODIES = {
     function_id: '1211',
   },
   [requestFile('Symbols', 'Validate a candidate symbol catalog')]: {
+    source: 'Test fixture catalog',
+    version: '2026.1',
+    provenance: 'Automated contract-test fixture',
     entries: [
-      { id: 'sample-valid', label: 'Sample unit', sidc: '1603100012PB001211' },
-      { id: 'sample-bad', label: 'Malformed', sidc: 'not-a-sidc' },
+      { id: 'sample-valid', label: 'Sample unit', sidc: '1303100012PB001211' },
     ],
   },
   [requestFile('Reports', 'Machine-translate a report')]: {
@@ -1791,8 +1799,9 @@ scripts:
 
       pm.test('the APP-6 gate state is explicit, not implied', () => {
         pm.expect(body).to.have.property('app6_decided');
+        pm.expect(body).to.have.property('app6_catalog_validated');
         pm.expect(body).to.have.property('app6_available');
-        pm.expect(body.app6_available).to.eql(body.app6_decided);
+        pm.expect(body.app6_available).to.eql(body.app6_decided && body.app6_catalog_validated);
       });
 
       pm.test('every preset is explicitly not APP-6 certified', () => {
@@ -1805,17 +1814,9 @@ scripts:
       });
 `,
 
-  // ---- Symbols / open the gate ----
-  [requestFile('Symbols', 'Record the agreed APP-6 edition')]: `
+  // ---- Symbols / ratify the decision ----
+  [requestFile('Symbols', 'Record or withdraw a ratified APP-6 edition')]: `
 scripts:
-  - type: beforeRequest
-    language: text/javascript
-    code: |-
-      // Keep the gate state deterministic for the run by recording a definite
-      // edition, then the run leaves it open for the validate step below.
-      const body = JSON.parse(pm.request.body.raw);
-      body.edition = 'APP-6 D';
-      pm.request.body.raw = JSON.stringify(body);
   - type: afterResponse
     language: text/javascript
     code: |-
@@ -1823,11 +1824,12 @@ scripts:
         pm.response.to.have.status(200);
       });
 
-      pm.test('recording an edition opens the gate and is audited', () => {
+      pm.test('ratification is audited but does not open the gate by itself', () => {
         pm.expect(pm.response.headers.has('X-Audit-Id')).to.be.true;
         const body = pm.response.json();
         pm.expect(body.app6_decided).to.eql(true);
-        pm.expect(body.app6_available).to.eql(true);
+        pm.expect(body.app6_catalog_validated).to.eql(false);
+        pm.expect(body.app6_available).to.eql(false);
         pm.expect(body.app6_edition).to.be.a('string').and.not.empty;
       });
 `,
@@ -1844,17 +1846,12 @@ scripts:
 
       const body = pm.response.json();
 
-      pm.test('a gate-open validation is typed and, when valid, decoded', () => {
+      pm.test('the validated catalog SIDC is accepted and decoded', () => {
         pm.expect(body.sidc).to.be.a('string').and.not.empty;
-        pm.expect(body.valid).to.be.a('boolean');
-        if (body.valid) {
-          pm.expect(body.decoded).to.be.an('object');
-          pm.expect(body.decoded.affiliation).to.be.oneOf(['friend', 'hostile', 'neutral', 'unknown']);
-        } else {
-          pm.test('an invalid SIDC always names a reason', () => {
-            pm.expect(body.reason).to.be.a('string').and.not.empty;
-          });
-        }
+        pm.expect(body.sidc).to.eql('1303100012PB001211');
+        pm.expect(body.valid).to.eql(true);
+        pm.expect(body.decoded).to.be.an('object');
+        pm.expect(body.decoded.affiliation).to.eql('friend');
       });
 `,
 
@@ -1977,7 +1974,7 @@ scripts:
   - type: afterResponse
     language: text/javascript
     code: |-
-      pm.test('SIDC encode responds 200 (gate was opened by the edition step)', () => {
+      pm.test('SIDC encode responds 200 after ratification and catalog validation', () => {
         pm.response.to.have.status(200);
       });
 
@@ -1985,6 +1982,7 @@ scripts:
 
       pm.test('the encoded SIDC echoes the fields that produced it', () => {
         pm.expect(body.sidc).to.be.a('string').and.not.empty;
+        pm.expect(body.sidc).to.eql('1303100012PB001211');
         pm.expect(body.fields.affiliation).to.be.oneOf(['friend', 'hostile', 'neutral', 'unknown']);
         pm.expect(body.fields.function_id).to.be.a('string');
       });
@@ -2002,16 +2000,17 @@ scripts:
 
       const body = pm.response.json();
 
-      pm.test('each entry gets a verdict and invalid ones name a reason', () => {
+      pm.test('the owner catalog passes structural and uniqueness checks', () => {
         pm.expect(body.entries).to.be.an('array').with.length.greaterThan(0);
-        body.entries.forEach(e => {
-          pm.expect(e.valid).to.be.a('boolean');
-          if (!e.valid) pm.expect(e.reason).to.be.a('string').and.not.empty;
-        });
+        pm.expect(body.candidate_valid).to.eql(true);
+        pm.expect(body.catalog_validated).to.eql(true);
+        pm.expect(body.app6_available).to.eql(true);
       });
 
-      pm.test('the counts agree with the per-entry verdicts', () => {
+      pm.test('the validation is audited and all submitted entries passed', () => {
+        pm.expect(pm.response.headers.has('X-Audit-Id')).to.be.true;
         pm.expect(body.valid_count + body.invalid_count).to.eql(body.entries.length);
+        pm.expect(body.invalid_count).to.eql(0);
       });
 `,
 
@@ -2113,6 +2112,9 @@ for (const [file, scriptBlock] of Object.entries(TESTS)) {
   if (file.startsWith(folder('Access')) || file.startsWith(folder('Audit'))) {
     original = original.replace('token: "{{bearerToken}}"', 'token: "{{adminToken}}"');
   }
+  if (file.includes('Record or withdraw a ratified APP-6 edition') || file.includes('Validate a candidate symbol catalog')) {
+    original = original.replace('token: "{{bearerToken}}"', 'token: "{{adminToken}}"');
+  }
 
   // The generated stats view carries placeholder dates and a literal `:view`.
   // Point it at period_comparison over the same period the collation run uses,
@@ -2181,6 +2183,9 @@ for (const [file, scriptBlock] of Object.entries(TESTS)) {
   // The generated RFI order runs Read (3000) before the answer is saved (4000).
   // Save the answer first so Read, Approve and Export see an answered RFI.
   if (file.includes('Save a draft evidence-linked answer')) {
+    original = original.replace(/^order: \d+$/m, 'order: 2500');
+  }
+  if (file.includes('Validate a candidate symbol catalog')) {
     original = original.replace(/^order: \d+$/m, 'order: 2500');
   }
 

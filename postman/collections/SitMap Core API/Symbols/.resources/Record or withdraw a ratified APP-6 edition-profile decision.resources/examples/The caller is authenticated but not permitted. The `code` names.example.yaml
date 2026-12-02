@@ -15,7 +15,14 @@ request:
     type: json
     content: |-
       {
-        "edition": "string"
+        "edition": "string",
+        "profile": "string",
+        "ratified_by": "string",
+        "ratified_on": "1998-06-08",
+        "modifier_set": [
+          "string",
+          "string"
+        ]
       }
 response:
   statusCode: 403

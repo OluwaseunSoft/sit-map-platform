@@ -16,10 +16,12 @@ coding with **affiliations, status, echelon and modifiers**. The plan is equally
 explicit that **basic presets are not APP-6 certification**, and R-03 warns that
 an undecided edition causes symbol scope creep.
 
-The current build ships exactly this boundary honestly: a small preset catalog,
-a **gate** that refuses APP-6 coding until an edition is agreed, an encode/decode
-round-trip, and catalog validation. That is the mechanism; this ADR is the
-decision that opens or holds the gate.
+The current build ships the mechanism for this boundary: a small preset catalog;
+a **gate** that requires both a recorded ratification and a retained catalog
+that passes structural SIDC-shape and uniqueness checks; and gated encoding and
+decoding. This validation is not authoritative conformance testing against an
+APP-6 standard, and opening the application gate is not a certification claim.
+The decision remains Proposed until the named owner ratifies it.
 
 ## Decision drivers
 
@@ -48,20 +50,25 @@ decision that opens or holds the gate.
 
 ### Option C — Presets now, APP-6 gated on a ratified edition + validated catalog (recommended)
 - **Buys:** operators draw today with presets; APP-6 opens the moment the edition
-  and catalog exist, through a mechanism already built and tested; status labels
-  stay truthful in both states.
+  and catalog are supplied and the catalog passes the implemented checks,
+  through a mechanism already built and tested; status labels stay truthful in
+  both states.
 - **Costs:** a period during which APP-6 reads "Planned"; the owner must produce
-  the edition decision and catalog before symbols are certified.
+  the edition decision and catalog before the application gate opens; the
+  implementation's structural checks do not certify symbols.
 
 ## Recommendation
 
 **Adopt Option C: keep basic presets as Available, and keep APP-6 as Planned
-until the owner ratifies an edition/profile and supplies a catalog that validates
-against it. The gate opens on data, not on a code change.**
+until the owner ratifies an edition/profile and supplies a catalog that passes
+structural and uniqueness checks for the recorded decision. The application gate
+opens on data, not on a code change; this is not APP-6 certification.**
 
-The build already enforces this: encoding a SIDC is refused while the gate is
-closed, and the capability report states the symbol set's state rather than
-implying certification.
+The build enforces the application gate: encoding and decoding are refused while
+it is closed, and overlay symbols must be present in the retained catalog. The
+catalog and decision currently live in memory and are lost on restart. The
+capability report states the symbol set's state rather than implying
+certification.
 
 ## Consequences
 
@@ -71,8 +78,9 @@ implying certification.
 - The owner must supply, and the programme must record: the **edition**
   (e.g. APP-6 version), the **profile** (national/coalition), the **catalog** and
   its version/provenance, and the **modifier set** in scope.
-- Catalog validation becomes a **release gate step**: a catalog that does not
-  validate does not open the gate.
+- Catalog validation becomes a **release gate step**: an empty catalog or one
+  with malformed or duplicate entries does not open the application gate.
+  Authoritative conformance validation remains an owner/release responsibility.
 - Scope is bounded by the ratified edition — new symbol families are a change
   request, not an unbounded backlog (R-03 mitigation).
 - Presets are never deleted when APP-6 opens; preset and SIDC-anchored objects

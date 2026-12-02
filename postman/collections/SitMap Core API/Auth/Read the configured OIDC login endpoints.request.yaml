@@ -1,0 +1,13 @@
+$kind: http-request
+description: |
+  Returns the public login configuration for the browser. The API remains
+  authoritative: it exchanges the PKCE authorization code and validates
+  the signed access token against the configured issuer, audience and
+  signing keys. In production, the API only runs in OIDC mode.
+url: "{{baseUrl}}/auth/oidc/config"
+method: GET
+headers:
+  Accept: application/json
+settings: {}
+examples: ./.resources/Read the configured OIDC login endpoints.resources/examples
+order: 2000

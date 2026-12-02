@@ -2226,11 +2226,13 @@ paths:
     put:
       tags: [Symbols]
       operationId: setApp6Edition
-      summary: Record the agreed APP-6 edition/profile (opens or closes the gate)
+      summary: Record or withdraw a ratified APP-6 edition/profile decision
       description: |
-        Records the APP-6 edition/profile decision (plan D-05). Setting an edition
-        opens the gate, so SIDC decoding becomes available; setting `null` closes
-        it again. The decision is audited.
+        Records a ratified APP-6 edition/profile decision (plan D-05). Recording
+        the decision does not open the gate: a non-empty catalog with source,
+        version and provenance must also validate. Setting `edition` to `null`
+        withdraws the decision and closes the gate.
+        Requires the `symbols.manage` permission.
       security:
         - bearerAuth: []
       requestBody:
@@ -2238,7 +2240,9 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/App6EditionSet'
+              oneOf:
+                - $ref: '#/components/schemas/App6EditionSet'
+                - $ref: '#/components/schemas/App6DecisionWithdraw'
       responses:
         '200':
           description: The catalog with the new gate state.
@@ -2265,8 +2269,8 @@ paths:
       description: |
         Checks a SIDC's structural shape and, **only when the APP-6 gate is open**,
         decodes its affiliation and status. While the gate is closed a
-        structurally valid SIDC is reported `valid: false` with the reason that
-        the edition is undecided — structural shape is not certification.
+        structurally valid SIDC is reported `valid: false` when the gate is
+        closed — structural shape is not certification.
       security:
         - bearerAuth: []
       requestBody:
@@ -2297,8 +2301,8 @@ paths:
       description: |
         Encodes affiliation, status, echelon and a function/entity id into a
         SIDC. Encoding **requires the APP-6 gate to be open**: a produced code is
-        a claim about an agreed edition, so it is refused while the edition is
-        undecided.
+        a claim about the recorded decision and catalog, so it is refused until
+        both are available.
       security:
         - bearerAuth: []
       requestBody:
@@ -2327,8 +2331,13 @@ paths:
       operationId: validateCatalog
       summary: Validate a candidate symbol catalog
       description: |
-        Validates a set of candidate catalog entries against the agreed edition,
-        returning a per-entry result with a reason for each invalid one.
+        Structurally validates a non-empty candidate catalog while a ratified
+        APP-6 edition/profile is recorded. A catalog source, version and
+        provenance are required.
+        The gate opens only if the edition has been ratified and every entry has
+        a valid, unique SIDC and unique id. Validation checks structural SIDC
+        shape and uniqueness; it does not claim APP-6 certification. Only a
+        passing catalog is retained. Requires the `symbols.manage` permission.
       security:
         - bearerAuth: []
       requestBody:
@@ -2337,10 +2346,20 @@ paths:
           application/json:
             schema:
               type: object
-              required: [entries]
+              required: [source, version, provenance, entries]
               properties:
+                source:
+                  type: string
+                  minLength: 1
+                version:
+                  type: string
+                  minLength: 1
+                provenance:
+                  type: string
+                  minLength: 1
                 entries:
                   type: array
+                  minItems: 1
                   items:
                     $ref: '#/components/schemas/CatalogEntry'
       responses:
@@ -4467,8 +4486,8 @@ components:
       description: |
         A `symbol` object carries a SIDC and is a *drawing* on the layer — not an
         incident record, an affiliation assertion, or an approval. Encoding the
-        SIDC obeys the APP-6 gate, so a symbol cannot be drawn before the edition
-        is agreed.
+        SIDC obeys the APP-6 gate, so a symbol cannot be drawn before the
+        ratified decision and validated catalog are both present.
       enum: [polygon, text, symbol]
 
     Position:
@@ -4870,16 +4889,35 @@ components:
 
     SymbolCatalog:
       type: object
-      required: [app6_edition, app6_decided, app6_available, presets, limitations]
+      required: [app6_edition, app6_profile, app6_ratified_by, app6_ratified_on, app6_modifier_set, app6_decided, app6_catalog_validated, app6_available, catalog, presets, limitations]
       properties:
         app6_edition:
           type: ["string", "null"]
-          description: The agreed edition/profile, or null while undecided.
+          description: The ratified APP-6 edition, or null while undecided.
+        app6_profile:
+          type: ["string", "null"]
+        app6_ratified_by:
+          type: ["string", "null"]
+        app6_ratified_on:
+          type: ["string", "null"]
+          format: date
+        app6_modifier_set:
+          type: array
+          items:
+            type: string
         app6_decided:
           type: boolean
+          description: True only when a ratified edition/profile decision is recorded.
+        app6_catalog_validated:
+          type: boolean
+          description: True only when the retained non-empty catalog passes validation for the recorded decision.
         app6_available:
           type: boolean
-          description: True only once an edition is agreed; SIDC decoding requires it.
+          description: True only when both the ratified decision and validated catalog are present.
+        catalog:
+          oneOf:
+            - $ref: '#/components/schemas/ValidatedSymbolCatalog'
+            - type: "null"
         presets:
           type: array
           items:
@@ -4891,11 +4929,48 @@ components:
 
     App6EditionSet:
       type: object
+      required: [edition, profile, ratified_by, ratified_on, modifier_set]
+      properties:
+        edition:
+          type: string
+          minLength: 1
+          description: The ratified APP-6 edition.
+        profile:
+          type: string
+          minLength: 1
+        ratified_by:
+          type: string
+          minLength: 1
+        ratified_on:
+          type: string
+          format: date
+        modifier_set:
+          type: array
+          items:
+            type: string
+
+    App6DecisionWithdraw:
+      type: object
       required: [edition]
       properties:
         edition:
-          type: ["string", "null"]
-          description: The agreed APP-6 edition/profile, or null to close the gate.
+          type: "null"
+          description: Withdraws the decision and closes the gate.
+
+    ValidatedSymbolCatalog:
+      type: object
+      required: [source, version, provenance, entries]
+      properties:
+        source:
+          type: string
+        version:
+          type: string
+        provenance:
+          type: string
+        entries:
+          type: array
+          items:
+            $ref: '#/components/schemas/CatalogEntry'
 
     SidcValidateRequest:
       type: object
@@ -4974,7 +5049,7 @@ components:
 
     CatalogValidation:
       type: object
-      required: [entries, valid_count, invalid_count]
+      required: [entries, valid_count, invalid_count, candidate_valid, catalog_validated, app6_available]
       properties:
         entries:
           type: array
@@ -4992,6 +5067,15 @@ components:
           type: integer
         invalid_count:
           type: integer
+        candidate_valid:
+          type: boolean
+          description: True only when this submitted catalog is non-empty, the decision is ratified, and all entries pass.
+        catalog_validated:
+          type: boolean
+          description: True when the currently retained catalog has passed validation for the current decision.
+        app6_available:
+          type: boolean
+          description: The resulting APP-6 gate state.
 
     Capability:
       type: object

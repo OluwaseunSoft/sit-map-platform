@@ -1,0 +1,80 @@
+$kind: http-example
+name: The catalog with the new gate state.
+request:
+  url: "{{baseUrl}}/symbols/app6-edition"
+  method: PUT
+  headers:
+    - key: Authorization
+      value: Bearer <token>
+      description: "Added as a part of security scheme: bearer"
+    - key: Accept
+      value: application/json
+  body:
+    type: json
+    content: |-
+      {
+        "edition": "string",
+        "profile": "string",
+        "ratified_by": "string",
+        "ratified_on": "1998-06-08",
+        "modifier_set": [
+          "string",
+          "string"
+        ]
+      }
+response:
+  statusCode: 200
+  statusText: OK
+  headers:
+    X-Audit-Id: string
+    Content-Type: application/json
+  body:
+    type: json
+    content: |-
+      {
+        "app6_edition": "string",
+        "app6_profile": "string",
+        "app6_ratified_by": "string",
+        "app6_ratified_on": "2014-05-15",
+        "app6_modifier_set": [
+          "string",
+          "string"
+        ],
+        "app6_decided": false,
+        "app6_catalog_validated": true,
+        "app6_available": true,
+        "catalog": {
+          "source": "string",
+          "version": "string",
+          "provenance": "string",
+          "entries": [
+            {
+              "value": "<Error: Too many levels of nesting to fake this schema>"
+            },
+            {
+              "value": "<Error: Too many levels of nesting to fake this schema>"
+            }
+          ]
+        },
+        "presets": [
+          {
+            "id": "string",
+            "label": "string",
+            "category": "activity",
+            "affiliation": "neutral",
+            "app6_certified": true
+          },
+          {
+            "id": "string",
+            "label": "string",
+            "category": "installation",
+            "affiliation": "neutral",
+            "app6_certified": false
+          }
+        ],
+        "limitations": [
+          "string",
+          "string"
+        ]
+      }
+order: 1000

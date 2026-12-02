@@ -108,18 +108,27 @@ function resolveSymbolSidc(body: Partial<OverlayObjectCreate>): string {
       {
         field: 'kind',
         message:
-          'A symbol object requires the APP-6 edition/profile to be agreed (plan D-05). Open the gate via PUT /symbols/app6-edition, or use a preset label instead.',
+          'A symbol object requires a ratified APP-6 edition/profile and validated catalog (plan D-05). Use a preset label while the gate is closed.',
       },
     ]);
   }
   const status = (typeof raw.status === 'string' ? raw.status : 'present') as 'present' | 'planned' | 'anticipated';
   const echelon = typeof raw.echelon === 'string' ? raw.echelon : '-';
-  return symbolCatalogStore.encodeSidc({
-    affiliation: affiliation as 'friend' | 'hostile' | 'neutral' | 'unknown',
-    status,
-    echelon,
-    function_id,
-  });
+  try {
+    return symbolCatalogStore.encodeSidc({
+      affiliation: affiliation as 'friend' | 'hostile' | 'neutral' | 'unknown',
+      status,
+      echelon,
+      function_id,
+    });
+  } catch (error) {
+    if (error instanceof Error && error.message === 'sidc_not_in_catalog') {
+      throw validationError([
+        { field: 'function_id', message: 'The encoded SIDC is not present in the validated catalog.' },
+      ]);
+    }
+    throw error;
+  }
 }
 
 export function addOverlayObject(access: AccessContext, owner: string, id: string, input: unknown): OverlayLayer {

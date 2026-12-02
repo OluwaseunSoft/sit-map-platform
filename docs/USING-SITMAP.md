@@ -564,29 +564,47 @@ curl -s -X POST http://localhost:8081/api/v1/reports/$REPORT_ID/render \
 # Read the catalog — basic presets, and the gate state
 curl -s -H "Authorization: Bearer $OP" http://localhost:8081/api/v1/symbols/catalog
 
-# A SIDC cannot be decoded while the edition is undecided
+# A SIDC cannot be decoded while the gate is closed
 curl -s -X POST http://localhost:8081/api/v1/symbols/validate-sidc \
   -H "Content-Type: application/json" -H "Authorization: Bearer $OP" \
   -d '{ "sidc": "10031000161211000000" }'
-# => valid: false, reason: the APP-6 edition/profile has not been agreed
+# => valid: false, reason: the APP-6 edition/profile has not been ratified
 
-# Record the agreed edition — this opens the gate
+# Record the owner-ratified edition/profile; this alone leaves APP-6 unavailable
 curl -s -X PUT http://localhost:8081/api/v1/symbols/app6-edition \
-  -H "Content-Type: application/json" -H "Authorization: Bearer $OP" \
-  -d '{ "edition": "APP-6 D" }'
+  -H "Content-Type: application/json" -H "Authorization: Bearer $AD" \
+  -d '{ "edition": "APP-6 D",
+        "profile": "Owner coalition profile",
+        "ratified_by": "Product Owner and Sponsor",
+        "ratified_on": "2026-12-01",
+        "modifier_set": ["reinforced", "reduced"] }'
 
-# Now the same SIDC decodes
+# Validate and record the owner-supplied catalog, including source/version/provenance
+curl -s -X POST http://localhost:8081/api/v1/symbols/catalog/validate \
+  -H "Content-Type: application/json" -H "Authorization: Bearer $AD" \
+  -d '{ "source": "Owner-cleared APP-6 catalog",
+        "version": "2026.1",
+        "provenance": "Approved catalog package and checksum recorded in the release record",
+        "entries": [{ "id": "armour-planned",
+                      "label": "Armour (planned)",
+                      "sidc": "1603100012AB001211" }] }'
+
+# Only a SIDC in the validated catalog decodes
 curl -s -X POST http://localhost:8081/api/v1/symbols/validate-sidc \
   -H "Content-Type: application/json" -H "Authorization: Bearer $OP" \
-  -d '{ "sidc": "10031000161211000000" }'
+  -d '{ "sidc": "1603100012AB001211" }'
 # => valid: true, decoded: { affiliation, status }
 ```
 
 The APP-6 gate is the point. Basic presets carry `app6_certified: false` and no
-SIDC code, so a preset can never be mistaken for a certified symbol. Until an
-edition is agreed (`app6_decided: true`), SIDC **decoding** is unavailable and a
-structurally valid SIDC is reported `valid: false` — structural shape is not
-certification. Pass `{ "edition": null }` to close the gate again.
+SIDC code, so a preset can never be mistaken for a certified symbol. `app6_decided`
+records ratification; `app6_available` stays false until a non-empty catalog
+with source, version and provenance passes structural and uniqueness checks.
+Only SIDCs included in that catalog can be encoded, decoded or used by overlay
+symbols. These checks do not claim APP-6 certification. Use an administrator
+token with `symbols.manage` for ratification and catalog validation. Pass
+`{ "edition": null }` to withdraw ratification and close the gate; changing the
+decision invalidates the previously validated catalog.
 
 ### 11. Activating the AI adapter (or the safe default)
 
@@ -688,9 +706,9 @@ a reader still needs the UI to render.
 ### 15. Encoding an APP-6 SIDC and validating a catalog
 
 With the APP-6 gate open (see §10), you can encode a SIDC from its fields and
-validate a candidate catalog. Encoding obeys the same gate as decoding: a
-produced code is a claim about an agreed edition, so it is refused while the
-edition is undecided.
+validate a candidate catalog. Encoding obeys the same application gate as
+decoding and is refused unless both the ratified decision and validated catalog
+are present; this does not certify conformance to an APP-6 publication.
 
 ```bash
 # Encode: affiliation + status + echelon + function id -> SIDC
@@ -704,12 +722,20 @@ curl -s -X POST http://localhost:8081/api/v1/symbols/validate-sidc \
   -H "Content-Type: application/json" -H "Authorization: Bearer $OP" \
   -d '{ "sidc": "1603100012AB001211" }'
 
-# Validate a candidate catalog: a per-entry verdict, with a reason for each bad one.
+# Validate and retain a catalog candidate (admin only); structural checks are not certification.
 curl -s -X POST http://localhost:8081/api/v1/symbols/catalog/validate \
-  -H "Content-Type: application/json" -H "Authorization: Bearer $OP" \
-  -d '{ "entries": [ { "id": "good", "sidc": "1603100012PB001211" },
-                     { "id": "bad", "sidc": "not-a-sidc" } ] }'
+  -H "Content-Type: application/json" -H "Authorization: Bearer $AD" \
+  -d '{ "source": "Owner-cleared APP-6 catalog",
+        "version": "2026.1",
+        "provenance": "Release-recorded source and package checksum",
+        "entries": [ { "id": "armour-planned",
+                       "label": "Armour (planned)",
+                       "sidc": "1603100012AB001211" } ] }'
 ```
+
+The sample is illustrative only, not an authoritative catalog. The API checks
+SIDC shape and uniqueness and retains passing entries; it does not verify
+conformance to an APP-6 publication or certify the catalog.
 
 ## Walk through as the reviewer
 

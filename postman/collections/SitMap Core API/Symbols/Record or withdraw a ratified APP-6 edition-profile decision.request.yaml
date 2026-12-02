@@ -1,0 +1,49 @@
+$kind: http-request
+name: Record or withdraw a ratified APP-6 edition/profile decision
+description: |
+  Records a ratified APP-6 edition/profile decision (plan D-05). Recording
+  the decision does not open the gate: a non-empty catalog with source,
+  version and provenance must also validate. Setting `edition` to `null`
+  withdraws the decision and closes the gate.
+  Requires the `symbols.manage` permission.
+url: "{{baseUrl}}/symbols/app6-edition"
+method: PUT
+headers:
+  Content-Type: application/json
+  Accept: application/json
+body:
+  type: json
+  content: |-
+      {
+        "edition": "APP-6 D",
+        "profile": "Coalition training profile",
+        "ratified_by": "Product Owner and Sponsor (test fixture)",
+        "ratified_on": "2026-12-01",
+        "modifier_set": [
+          "reinforced",
+          "reduced"
+        ]
+      }
+auth:
+  type: bearer
+  credentials:
+    token: "{{adminToken}}"
+settings: {}
+examples: ./.resources/Record or withdraw a ratified APP-6 edition-profile decision.resources/examples
+order: 2000
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test('edition recorded with 200', () => {
+        pm.response.to.have.status(200);
+      });
+
+      pm.test('ratification is audited but does not open the gate by itself', () => {
+        pm.expect(pm.response.headers.has('X-Audit-Id')).to.be.true;
+        const body = pm.response.json();
+        pm.expect(body.app6_decided).to.eql(true);
+        pm.expect(body.app6_catalog_validated).to.eql(false);
+        pm.expect(body.app6_available).to.eql(false);
+        pm.expect(body.app6_edition).to.be.a('string').and.not.empty;
+      });

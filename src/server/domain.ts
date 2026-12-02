@@ -941,11 +941,17 @@ export interface SymbolPreset {
 }
 
 export interface SymbolCatalog {
-  /** The APP-6 edition/profile decision state. */
+  /** The ratified APP-6 decision. */
   app6_edition: string | null;
+  app6_profile: string | null;
+  app6_ratified_by: string | null;
+  app6_ratified_on: string | null;
+  app6_modifier_set: string[];
   app6_decided: boolean;
-  /** Full APP-6 encoding is unavailable until an edition is agreed. */
+  app6_catalog_validated: boolean;
+  /** APP-6 is available only after ratification and catalog validation. */
   app6_available: boolean;
+  catalog: ValidatedSymbolCatalog | null;
   presets: SymbolPreset[];
   limitations: string[];
 }
@@ -990,10 +996,28 @@ export interface CatalogEntry {
   sidc: string;
 }
 
+export interface App6Decision {
+  edition: string;
+  profile: string;
+  ratified_by: string;
+  ratified_on: string;
+  modifier_set: string[];
+}
+
+export interface ValidatedSymbolCatalog {
+  source: string;
+  version: string;
+  provenance: string;
+  entries: CatalogEntry[];
+}
+
 export interface CatalogValidation {
   entries: Array<{ id: string; valid: boolean; reason?: string }>;
   valid_count: number;
   invalid_count: number;
+  candidate_valid: boolean;
+  catalog_validated: boolean;
+  app6_available: boolean;
 }
 
 // ---------------------------------------------------------------------------

@@ -2,8 +2,8 @@ $kind: http-request
 description: |
   Encodes affiliation, status, echelon and a function/entity id into a
   SIDC. Encoding **requires the APP-6 gate to be open**: a produced code is
-  a claim about an agreed edition, so it is refused while the edition is
-  undecided.
+  accepted only when it is present in the catalog retained for the ratified
+  decision.
 url: "{{baseUrl}}/symbols/encode"
 method: POST
 headers:
@@ -29,7 +29,7 @@ scripts:
   - type: afterResponse
     language: text/javascript
     code: |-
-      pm.test('SIDC encode responds 200 (gate was opened by the edition step)', () => {
+      pm.test('SIDC encode responds 200 after ratification and catalog validation', () => {
         pm.response.to.have.status(200);
       });
 
@@ -37,6 +37,7 @@ scripts:
 
       pm.test('the encoded SIDC echoes the fields that produced it', () => {
         pm.expect(body.sidc).to.be.a('string').and.not.empty;
+        pm.expect(body.sidc).to.eql('1303100012PB001211');
         pm.expect(body.fields.affiliation).to.be.oneOf(['friend', 'hostile', 'neutral', 'unknown']);
         pm.expect(body.fields.function_id).to.be.a('string');
       });

@@ -705,6 +705,14 @@ export function createApp() {
 
       if (method === 'PUT' && path === '/symbols/app6-edition') {
         const catalog = setApp6Edition(principal.access, await readJsonBody(req));
+        audit(
+          principal.user.id,
+          'symbols.app6_decision.update',
+          'app6',
+          catalog.app6_decided
+            ? `Recorded ratified APP-6 edition ${catalog.app6_edition} / profile ${catalog.app6_profile}; catalog validation is ${catalog.app6_catalog_validated ? 'current' : 'required'}.`
+            : 'Withdrew the APP-6 decision and closed the catalog gate.',
+        );
         sendJson(res, 200, catalog, { 'X-Audit-Id': auditId() });
         return;
       }
@@ -720,7 +728,14 @@ export function createApp() {
       }
 
       if (method === 'POST' && path === '/symbols/catalog/validate') {
-        sendJson(res, 200, validateCatalog(principal.access, await readJsonBody(req)));
+        const result = validateCatalog(principal.access, await readJsonBody(req));
+        audit(
+          principal.user.id,
+          'symbols.catalog.validate',
+          'app6',
+          `Candidate catalog ${result.candidate_valid ? 'passed' : 'failed'} structural validation (${result.valid_count} valid, ${result.invalid_count} invalid); APP-6 gate is ${result.app6_available ? 'open' : 'closed'}.`,
+        );
+        sendJson(res, 200, result, { 'X-Audit-Id': auditId() });
         return;
       }
 

@@ -1,0 +1,23 @@
+$kind: http-request
+description: |
+  Exchanges an authorization code using the original PKCE verifier, then
+  validates the issuer, audience, signature, and expiry before resolving
+  SitMap-owned roles, permissions, clearance and layer scope. The access
+  token form is supported for trusted API clients; browser clients should
+  use the authorization-code form.
+url: "{{baseUrl}}/auth/oidc/session"
+method: POST
+headers:
+  Content-Type: application/json
+  Accept: application/json
+body:
+  type: json
+  content: |-
+    {
+      "code": "string",
+      "redirect_uri": "http://mGe.ugzkY1ZgRRvin7jnLmX2TJbFW1U0RdJ",
+      "code_verifier": "string"
+    }
+settings: {}
+examples: ./.resources/Exchange an OIDC authorization code for a SitMap session.resources/examples
+order: 3000
