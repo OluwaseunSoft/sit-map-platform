@@ -12,7 +12,7 @@
  * Exit code is non-zero if any automated check FAILs.
  */
 
-const BASE = (process.argv[2] || process.env.SITMAP_BASE_URL || 'http://localhost:8080/api/v1').replace(/\/$/, '');
+const BASE = (process.argv[2] || process.env.SITMAP_BASE_URL || 'http://localhost:8081/api/v1').replace(/\/$/, '');
 const ORIGIN = BASE.replace(/\/api\/v1$/, '');
 const PASSWORD = process.env.SITMAP_DEV_PASSWORD || 'dev-password';
 

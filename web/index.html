@@ -4,34 +4,19 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>SitMap</title>
+    <link rel="stylesheet" href="/web/vendor/leaflet/leaflet.css" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Manrope:wght@600;700;800&family=Noto+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet" />
     <link rel="stylesheet" href="/web/styles.css" />
   </head>
   <body>
-    <!-- Login: the SPA is not secret, but every API call it makes needs a session. -->
-    <section id="login" class="login" hidden>
-      <form id="login-form" class="card login-card">
-        <h1 class="brand">SitMap</h1>
-        <p class="muted" id="login-intro">Sign in as a development principal.</p>
-
-        <label for="username">Principal</label>
-        <select id="username" name="username">
-          <option value="usr_operator_dev">Operator (Dev)</option>
-          <option value="usr_reviewer_dev">Reviewer (Dev)</option>
-          <option value="usr_viewer_dev">Viewer (Dev)</option>
-        </select>
-
-        <label for="password">Password</label>
-        <input id="password" name="password" type="password" value="dev-password" autocomplete="current-password" />
-
-        <button type="submit" id="signin">Sign in</button>
-        <p class="error" id="login-error" hidden></p>
-      </form>
-    </section>
-
     <!-- Application shell -->
-    <section id="app" hidden>
+    <section id="app">
       <header class="topbar">
-        <span class="brand">SitMap</span>
+        <span class="brand"><span class="brand-mark" aria-hidden="true">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none"><path d="M4 18V9l8-5 8 5v9l-8 3-8-3Z" stroke="currentColor" stroke-width="1.7"/><path d="M12 4v17M4 9l8 5 8-5" stroke="currentColor" stroke-width="1.7"/></svg>
+        </span>SitMap</span>
         <nav id="nav" class="nav" aria-label="Main"></nav>
         <div class="topbar-right">
           <label class="dir-control">
@@ -56,6 +41,7 @@
       <main id="main" class="content"></main>
     </section>
 
+    <script src="/web/vendor/leaflet/leaflet.js"></script>
     <script src="/web/app.js"></script>
   </body>
 </html>

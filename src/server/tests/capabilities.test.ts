@@ -40,7 +40,7 @@ test('capabilities report every service as an explicit state, never implied', as
   assert.equal(typeof body.server.uptime_seconds, 'number');
 
   const keys = body.capabilities.map((c: { key: string }) => c.key).sort();
-  for (const key of ['ai_gateway', 'datastore', 'embedding', 'fonts', 'map_tiles', 'ocr', 'translation']) {
+  for (const key of ['ai_gateway', 'datastore', 'embedding', 'fonts', 'identity', 'map_tiles', 'ocr', 'translation']) {
     assert.ok(keys.includes(key), `capability ${key} must be reported`);
   }
   for (const cap of body.capabilities) {
@@ -150,6 +150,16 @@ test('the app script and stylesheet are served with correct types', async () => 
   const css = await fetch(`${root()}/web/styles.css`);
   assert.equal(css.status, 200);
   assert.match(css.headers.get('content-type'), /text\/css/);
+});
+
+test('the pinned local Leaflet bundle is served', async () => {
+  const leafletJs = await fetch(`${root()}/web/vendor/leaflet/leaflet.js`);
+  assert.equal(leafletJs.status, 200);
+  assert.match(leafletJs.headers.get('content-type'), /javascript/);
+
+  const leafletCss = await fetch(`${root()}/web/vendor/leaflet/leaflet.css`);
+  assert.equal(leafletCss.status, 200);
+  assert.match(leafletCss.headers.get('content-type'), /text\/css/);
 });
 
 test('a path traversal attempt cannot read a file outside the web root', async () => {
