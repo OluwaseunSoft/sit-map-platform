@@ -1,0 +1,36 @@
+$kind: http-request
+description: Exchanges a one-time authorization code using its PKCE verifier.
+url: '{{baseUrl}}/auth/oidc/session'
+method: POST
+order: 2000
+headers:
+  Content-Type: application/json
+  Accept: application/json
+body:
+  type: json
+  content: |-
+    {
+      "code": "{{oidcCode}}",
+      "redirect_uri": "{{oidcRedirectUri}}",
+      "code_verifier": "{{oidcCodeVerifier}}"
+    }
+settings: {}
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      const body = pm.response.json();
+      pm.test('OIDC code exchange follows configured mode and supplied code', () => {
+        if (!pm.environment.get('oidcCode')) {
+          pm.response.to.have.status(422);
+        } else {
+          pm.response.to.have.status(pm.environment.get('oidcEnabled') === 'true' ? 200 : 503);
+        }
+      });
+
+      if (body.token) {
+        pm.test('successful exchange carries a resolved access context', () => {
+          pm.expect(body.access).to.be.an('object');
+        });
+        pm.environment.set('bearerToken', body.token);
+      }

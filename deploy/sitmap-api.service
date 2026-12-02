@@ -4,8 +4,9 @@
 #   sudo systemctl daemon-reload
 #   sudo systemctl enable --now sitmap-api
 #
-# Configure capability environment variables in /etc/sitmap/api.env (see
-# .env.example). Unset variables simply mean that capability is not_configured.
+# Configure the OIDC issuer, audience, client and HTTPS requirement in
+# /etc/sitmap/api.env (see .env.example). Put this service behind a trusted TLS
+# reverse proxy and firewall the API listener from direct client access.
 
 [Unit]
 Description=SitMap Core API
@@ -19,7 +20,7 @@ User=sitmap
 Group=sitmap
 WorkingDirectory=/opt/sitmap
 EnvironmentFile=-/etc/sitmap/api.env
-ExecStart=/usr/bin/node /opt/sitmap/src/server/main.ts
+ExecStart=/usr/bin/env NODE_ENV=production /usr/bin/node /opt/sitmap/src/server/main.ts
 Restart=on-failure
 RestartSec=3
 

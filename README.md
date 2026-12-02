@@ -91,6 +91,55 @@ Work here follows the three-phase process in
 Code never moves ahead of the contract. A change is not done until the spec
 changes and its lint passes.
 
+## Owner-server identity and HTTPS (ADR-02)
+
+The production Compose profile runs Keycloak with PostgreSQL persistence and
+places both the API and Keycloak behind Caddy TLS termination. The API and
+Keycloak HTTP ports are private to the Compose network; only ports 80/443 are
+published. Production mode requires OIDC and HTTPS, and local password accounts
+are disabled.
+
+1. Copy `.env.example` to `.env`; set both blank password values to independent
+   secrets. Compose refuses to start while either value is blank.
+2. Set `SITMAP_APP_HOSTNAME` and `SITMAP_OIDC_HOSTNAME` to names resolvable by
+   clients and covered by the certificate. If the app hostname changes, update
+   the redirect URI and web origin in `deploy/keycloak/sitmap-realm.json`.
+3. Place the trusted PEM certificate chain and private key at
+   `deploy/certs/fullchain.pem` and `deploy/certs/privkey.pem`. This directory is
+   ignored by Git.
+4. Start the profile with `docker compose up -d --build`. On the first start,
+   Keycloak imports the `sitmap` realm and its PKCE-enabled public client.
+5. In Keycloak, provision users and assign only the required
+   `sitmap-dashboard` client role. SitMap maps those roles to its known role
+   definitions; clearance and layer scope remain SitMap-managed.
+
+The realm import is only applied when Keycloak first creates the realm; later
+changes belong in Keycloak administration. Back up the `keycloak-data` volume
+alongside the TLS/configuration inventory and include restoration in the G6
+drill. The internal JWKS/token URLs use the private Compose network; the issuer
+and browser authorization URL remain HTTPS. This profile is a deployable
+starting configuration, not evidence that the owner's certificates, role
+assignments, backup or offline-login drill have been ratified.
+
+For a disconnected owner server, prepare the pinned container images on a
+connected staging machine, transfer the image archive and source/configuration
+through the approved process, then start with `docker compose up -d --no-build`.
+Keep `.env` and `deploy/certs/` out of the image archive and transfer them
+through the owner's secret-management procedure.
+
+```bash
+docker build -t sitmap-core-api:local .
+docker pull postgres:17.4-alpine
+docker pull quay.io/keycloak/keycloak:26.1.4
+docker pull caddy:2.9.1-alpine
+docker save -o sitmap-images.tar \
+  sitmap-core-api:local postgres:17.4-alpine \
+  quay.io/keycloak/keycloak:26.1.4 caddy:2.9.1-alpine
+# On the disconnected server:
+docker load -i sitmap-images.tar
+docker compose up -d --no-build
+```
+
 ## Layout
 
 ```
@@ -193,7 +242,7 @@ Requires Node.js ≥ 22.6 (development uses the built-in TypeScript support — 
 build step, no ORM dependency, per ADR-08 / risk R-02).
 
 ```bash
-npm start                      # dashboard: http://localhost:8081/
+NODE_ENV=development npm start # dashboard: http://localhost:8081/
                                 # API:       http://localhost:8081/api/v1
 npm test                       # behavioural tests (node:test)
 npm run seed                   # seed a worked example (server must be running)
@@ -239,20 +288,22 @@ the operator, reviewer, viewer, and administrator roles.
 
 ### Deploying on the owner server
 
-The API runs anywhere Node 24 runs; the owner server addition is configuration,
-not code. Every model / OCR / embedding / translation service and every static
-asset origin is optional — leave its variable unset and the API reports that
-capability `not_configured` and stays up.
+The production profile is a self-hosted Keycloak/PostgreSQL identity service,
+the SitMap API and a Caddy HTTPS reverse proxy. It requires the OIDC and
+certificate settings described in [Owner-server identity and HTTPS (ADR-02)](#owner-server-identity-and-https-adr-02).
 
 ```bash
-cp .env.example .env        # set only what the owner server provides
-docker compose up --build   # or: node src/server/main.ts under deploy/sitmap-api.service
-curl -s localhost:8081/api/v1/server/capabilities   # what is actually wired
+cp .env.example .env
+# Set independent secrets, hostnames, and deploy/certs/fullchain.pem + privkey.pem
+docker compose up -d --build
+curl https://sitmap.local/api/v1/health
 ```
 
-`Dockerfile`, `docker-compose.yml`, `deploy/sitmap-api.service` and
-`.env.example` are the deployment artifacts. There is no build step and no
-`node_modules`, so the image is the runtime plus the source tree.
+Only HTTPS port 443 is published; the API and Keycloak HTTP listener remain
+private to Compose. The owner profile deliberately does not accept HTTP on
+port 80, so credentials and tokens are never accepted over cleartext.
+`deploy/sitmap-api.service` is an alternative API process unit and must be
+placed behind a trusted TLS proxy with direct access blocked.
 
 ### The owner-server pack
 
@@ -506,9 +557,11 @@ faked (each is called out rather than approximated):
 - **Workflow human review + a versioned workflow product** — the eight-stage engine
   is built; a human review step and emitting the workflow itself as a versioned
   product are not.
-- **Real identity service / signed tokens** — the dev credential check is local;
-  production delegates to the owner's OIDC service ([ADR-02](docs/adr/ADR-02-identity-and-authentication.md)),
-  which is not wired here.
+- **Production identity acceptance** — the Keycloak/OIDC integration, production
+  Compose profile, JWKS verification and PKCE browser login are implemented.
+  The owner must still configure the trusted certificate and identities, assign
+  roles, verify offline login and complete ratification under
+  [ADR-02](docs/adr/ADR-02-identity-and-transport.md).
 
 See the programme plan (Parts D–G) for their sequencing and gates. The decisions
 themselves are drafted under [`docs/adr/`](docs/adr/README.md) and the operational

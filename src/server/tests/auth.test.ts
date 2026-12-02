@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import type { AddressInfo } from 'node:net';
 import { createApp } from '../http/server.ts';
 import { accessStore } from '../store/accessStore.ts';
+import { validateIdentityConfiguration } from '../contexts/auth.ts';
 
 let base: string;
 let server: ReturnType<typeof createApp>;
@@ -25,6 +26,92 @@ test('dedicated sign-in and registration pages are served', async () => {
   assert.match(await login.text(), /id="login-form"/);
   assert.equal(registration.status, 200);
   assert.match(await registration.text(), /id="register-form"/);
+});
+
+test('OIDC configuration is disclosed honestly in development mode', async () => {
+  const response = await fetch(`${base}/auth/oidc/config`);
+  assert.equal(response.status, 200);
+  const body = await response.json();
+  assert.equal(body.mode, 'development');
+  assert.equal(body.enabled, false);
+  assert.equal(body.issuer, null);
+});
+
+test('OIDC session exchange requires the production identity configuration', async () => {
+  const response = await fetch(`${base}/auth/oidc/session`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ access_token: 'eyJhbGciOiJSUzI1NiJ9.test.signature' }),
+  });
+  assert.equal(response.status, 401);
+  assert.equal((await response.json()).code, 'unauthenticated');
+});
+
+test('production defaults to OIDC and cannot authenticate development principals', async () => {
+  const keys = [
+    'NODE_ENV',
+    'SITMAP_IDENTITY_MODE',
+    'SITMAP_OIDC_ISSUER',
+    'SITMAP_OIDC_JWKS_URL',
+    'SITMAP_OIDC_AUDIENCE',
+    'SITMAP_OIDC_CLIENT_ID',
+    'SITMAP_OIDC_AUTHORIZATION_ENDPOINT',
+    'SITMAP_OIDC_TOKEN_ENDPOINT',
+    'SITMAP_REQUIRE_HTTPS',
+  ];
+  const previous = new Map(keys.map((key) => [key, process.env[key]]));
+  process.env.NODE_ENV = 'production';
+  for (const key of keys.slice(1)) delete process.env[key];
+
+  try {
+    assert.throws(validateIdentityConfiguration, /valid OIDC issuer, audience, and client configuration/);
+    process.env.SITMAP_OIDC_ISSUER = 'http://127.0.0.1/realms/sitmap';
+    process.env.SITMAP_OIDC_AUDIENCE = 'sitmap-api';
+    process.env.SITMAP_OIDC_CLIENT_ID = 'sitmap-dashboard';
+    assert.throws(validateIdentityConfiguration, /valid OIDC issuer, audience, and client configuration/);
+
+    const config = await fetch(`${base}/auth/oidc/config`, {
+      headers: { 'x-forwarded-proto': 'https' },
+    });
+    const body = await config.json();
+    assert.equal(body.mode, 'oidc');
+    assert.equal(body.enabled, false);
+
+    const login = await fetch(`${base}/auth/session`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-forwarded-proto': 'https' },
+      body: JSON.stringify({ username: 'usr_admin_dev', password: 'dev-password' }),
+    });
+    assert.equal(login.status, 401);
+  } finally {
+    for (const [key, value] of previous) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+  }
+});
+
+test('HTTPS enforcement rejects untrusted or missing forwarded-proto headers', async () => {
+  const previous = process.env.SITMAP_REQUIRE_HTTPS;
+  process.env.SITMAP_REQUIRE_HTTPS = 'true';
+  try {
+    const rejected = await fetch(`${base}/auth/oidc/config`);
+    assert.equal(rejected.status, 400);
+    assert.equal((await rejected.json()).title, 'HTTPS required');
+
+    const accepted = await fetch(`${base}/auth/oidc/config`, {
+      headers: { 'x-forwarded-proto': 'https' },
+    });
+    assert.equal(accepted.status, 200);
+
+    const chainedHeader = await fetch(`${base}/auth/oidc/config`, {
+      headers: { 'x-forwarded-proto': 'https,http' },
+    });
+    assert.equal(chainedHeader.status, 400);
+  } finally {
+    if (previous === undefined) delete process.env.SITMAP_REQUIRE_HTTPS;
+    else process.env.SITMAP_REQUIRE_HTTPS = previous;
+  }
 });
 
 test('registration creates a hashed-password viewer account that can sign in', async () => {

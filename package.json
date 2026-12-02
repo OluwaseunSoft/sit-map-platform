@@ -20,6 +20,7 @@
     "verify": "npm run lint:spec && npm run lint:collection && npm run lint:env && npm test"
   },
   "dependencies": {
+    "jose": "5.10.0",
     "leaflet": "1.9.4"
   }
 }

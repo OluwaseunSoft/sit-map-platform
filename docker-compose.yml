@@ -1,31 +1,93 @@
-# SitMap Core API — a minimal owner-server deployment.
-#
-# The API is self-contained. Every model / OCR / embedding / translation service
-# and every static asset origin is optional: leave its environment variable unset
-# and the API reports that capability `not_configured` (see GET /api/v1/server/capabilities)
-# rather than failing. Set the ones the owner server provides.
-#
-# This is a starting point, not a production topology: the in-memory stores lose
-# data on restart until the Gate G1 data-store decision is implemented.
+# Production owner-server profile for ADR-02.
+# Configure .env, install the TLS certificate/key under deploy/certs, and set
+# the matching hostnames in deploy/keycloak/sitmap-realm.json before startup.
 
 services:
+  keycloak-db:
+    image: postgres:17.4-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: keycloak
+      POSTGRES_USER: keycloak
+      POSTGRES_PASSWORD: '${KEYCLOAK_DB_PASSWORD:?Set a unique KEYCLOAK_DB_PASSWORD in .env}'
+    volumes:
+      - keycloak-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U keycloak -d keycloak']
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    networks: [private]
+
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.1.4
+    command: ['start', '--import-realm', '--http-enabled=true']
+    restart: unless-stopped
+    depends_on:
+      keycloak-db:
+        condition: service_healthy
+    environment:
+      KC_DB: postgres
+      KC_DB_URL_HOST: keycloak-db
+      KC_DB_URL_DATABASE: keycloak
+      KC_DB_USERNAME: keycloak
+      KC_DB_PASSWORD: '${KEYCLOAK_DB_PASSWORD:?Set a unique KEYCLOAK_DB_PASSWORD in .env}'
+      KC_HTTP_ENABLED: 'true'
+      KC_PROXY_HEADERS: xforwarded
+      KC_HOSTNAME: 'https://${SITMAP_OIDC_HOSTNAME:?Set SITMAP_OIDC_HOSTNAME in .env}'
+      KC_BOOTSTRAP_ADMIN_USERNAME: '${KEYCLOAK_ADMIN_USERNAME:-admin}'
+      KC_BOOTSTRAP_ADMIN_PASSWORD: '${KEYCLOAK_ADMIN_PASSWORD:?Set a unique KEYCLOAK_ADMIN_PASSWORD in .env}'
+    volumes:
+      - ./deploy/keycloak:/opt/keycloak/data/import:ro
+    expose:
+      - '8080'
+    networks: [private]
+
   sitmap-api:
     build: .
     image: sitmap-core-api:local
     restart: unless-stopped
-    ports:
-      - '${PORT:-8081}:${PORT:-8081}'
+    depends_on:
+      - keycloak
+    expose:
+      - '8081'
     environment:
-      PORT: '${PORT:-8081}'
-      # --- External services (unset => that capability is not_configured) ---
-      # SITMAP_AI_BASE_URL: 'http://model-host:11434/v1'
-      # SITMAP_AI_API_KEY: ''
-      # SITMAP_EMBEDDING_BASE_URL: 'http://embed-host:11434/v1'
-      # SITMAP_OCR_BASE_URL: 'http://ocr-host:9000'
-      # SITMAP_TRANSLATION_BASE_URL: 'http://mt-host:5000'
-      # SITMAP_DATASTORE_URL: 'http://datastore:5432'
-      # --- Static asset origins published to the dashboard ---
-      # SITMAP_MAP_TILES_URL: 'http://owner.example/tiles/{z}/{x}/{y}.png'
-      # SITMAP_MAP_STYLE_URL: 'http://owner.example/styles/sitmap.json'
-      # SITMAP_SPRITES_URL: 'http://owner.example/sprites/sitmap'
-      # SITMAP_FONTS_URL: 'http://owner.example/fonts'
+      PORT: '8081'
+      HOST: 0.0.0.0
+      NODE_ENV: production
+      SITMAP_IDENTITY_MODE: oidc
+      SITMAP_OIDC_ISSUER: 'https://${SITMAP_OIDC_HOSTNAME:?Set SITMAP_OIDC_HOSTNAME in .env}/realms/sitmap'
+      SITMAP_OIDC_AUTHORIZATION_ENDPOINT: 'https://${SITMAP_OIDC_HOSTNAME:?Set SITMAP_OIDC_HOSTNAME in .env}/realms/sitmap/protocol/openid-connect/auth'
+      SITMAP_OIDC_TOKEN_ENDPOINT: http://keycloak:8080/realms/sitmap/protocol/openid-connect/token
+      SITMAP_OIDC_JWKS_URL: http://keycloak:8080/realms/sitmap/protocol/openid-connect/certs
+      SITMAP_OIDC_AUDIENCE: sitmap-api
+      SITMAP_OIDC_CLIENT_ID: sitmap-dashboard
+      SITMAP_REQUIRE_HTTPS: 'true'
+    networks: [private]
+
+  https-proxy:
+    image: caddy:2.9.1-alpine
+    restart: unless-stopped
+    depends_on:
+      - sitmap-api
+      - keycloak
+    environment:
+      SITMAP_APP_HOSTNAME: '${SITMAP_APP_HOSTNAME:?Set SITMAP_APP_HOSTNAME in .env}'
+      SITMAP_OIDC_HOSTNAME: '${SITMAP_OIDC_HOSTNAME:?Set SITMAP_OIDC_HOSTNAME in .env}'
+    ports:
+      - '443:443'
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./deploy/certs:/etc/caddy/certs:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    networks: [private]
+
+volumes:
+  keycloak-data:
+  caddy-data:
+  caddy-config:
+
+networks:
+  private:
+    driver: bridge

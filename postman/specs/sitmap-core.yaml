@@ -220,6 +220,55 @@ paths:
         '422':
           $ref: '#/components/responses/ValidationError'
 
+  /auth/oidc/config:
+    get:
+      tags: [Auth]
+      operationId: getOidcConfiguration
+      summary: Read the configured OIDC login endpoints
+      description: |
+        Returns the public login configuration for the browser. The API remains
+        authoritative: it exchanges the PKCE authorization code and validates
+        the signed access token against the configured issuer, audience and
+        signing keys. In production, the API only runs in OIDC mode.
+      responses:
+        '200':
+          description: Public OIDC login configuration and identity mode.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OidcConfiguration'
+
+  /auth/oidc/session:
+    post:
+      tags: [Auth]
+      operationId: exchangeOidcSession
+      summary: Exchange an OIDC authorization code for a SitMap session
+      description: |
+        Exchanges an authorization code using the original PKCE verifier, then
+        validates the issuer, audience, signature, and expiry before resolving
+        SitMap-owned roles, permissions, clearance and layer scope. The access
+        token form is supported for trusted API clients; browser clients should
+        use the authorization-code form.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OidcSessionRequest'
+      responses:
+        '200':
+          description: OIDC identity validated and SitMap session established.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Session'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '503':
+          $ref: '#/components/responses/NotConfigured'
+
   /auth/session:
     post:
       tags: [Auth]
@@ -228,10 +277,10 @@ paths:
       description: |
         Authenticates a user and returns a session token plus the resolved access
         context (membership, roles, permissions, clearance, allowed layers).
-        The self-contained local build checks its development and registered
-        accounts; a production deployment delegates authentication to the
-        owner's configured identity service. Access scope is resolved
-        server-side and is authoritative for every later request.
+        The self-contained development build checks local accounts; production
+        disables local registration and credentials and accepts only tokens
+        from the configured OIDC provider. Access scope is resolved server-side
+        and is authoritative for every later request.
       requestBody:
         required: true
         content:
@@ -3042,6 +3091,48 @@ components:
           type: string
           minLength: 1
           format: password
+
+    OidcConfiguration:
+      type: object
+      required: [enabled, mode, issuer, client_id, authorization_endpoint, token_endpoint]
+      properties:
+        enabled:
+          type: boolean
+        mode:
+          type: string
+          enum: [development, oidc]
+        issuer:
+          type: [string, 'null']
+          format: uri
+        client_id:
+          type: [string, 'null']
+        authorization_endpoint:
+          type: [string, 'null']
+          format: uri
+        token_endpoint:
+          type: [string, 'null']
+          format: uri
+
+    OidcSessionRequest:
+      oneOf:
+        - type: object
+          required: [code, redirect_uri, code_verifier]
+          properties:
+            code:
+              type: string
+              minLength: 1
+            redirect_uri:
+              type: string
+              format: uri
+            code_verifier:
+              type: string
+              minLength: 1
+        - type: object
+          required: [access_token]
+          properties:
+            access_token:
+              type: string
+              minLength: 1
 
     RegistrationRequest:
       type: object

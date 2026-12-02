@@ -98,5 +98,7 @@ internet disabled.
   privilege by construction), E1 (G1), G2 (compliance & residency), G3
   (supply chain).
 - Build: `src/server/contexts/auth.ts`, `src/server/http/server.ts` (auth
-  boundary and audit), `deploy/sitmap-api.service`, `docker-compose.yml`.
+  boundary and audit), `src/server/store/accessStore.ts` (SitMap-owned
+  authorisation), `web/auth.js` (OIDC PKCE login), `deploy/sitmap-api.service`,
+  `docker-compose.yml`.
 - Ops: `docs/ops/CONFIGURATION-INVENTORY.md` (identity/HTTPS fields).

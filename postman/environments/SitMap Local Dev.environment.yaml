@@ -20,6 +20,18 @@ values:
     value: ''
     enabled: true
     type: default
+  - key: oidcCode
+    value: ''
+    enabled: true
+    type: secret
+  - key: oidcCodeVerifier
+    value: ''
+    enabled: true
+    type: secret
+  - key: oidcRedirectUri
+    value: 'https://sitmap.local/login?oidc_callback=1'
+    enabled: true
+    type: default
   - key: reviewerToken
     value: ''
     enabled: true

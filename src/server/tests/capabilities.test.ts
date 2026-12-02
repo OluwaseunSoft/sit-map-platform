@@ -40,7 +40,7 @@ test('capabilities report every service as an explicit state, never implied', as
   assert.equal(typeof body.server.uptime_seconds, 'number');
 
   const keys = body.capabilities.map((c: { key: string }) => c.key).sort();
-  for (const key of ['ai_gateway', 'datastore', 'embedding', 'fonts', 'map_tiles', 'ocr', 'translation']) {
+  for (const key of ['ai_gateway', 'datastore', 'embedding', 'fonts', 'identity', 'map_tiles', 'ocr', 'translation']) {
     assert.ok(keys.includes(key), `capability ${key} must be reported`);
   }
   for (const cap of body.capabilities) {

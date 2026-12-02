@@ -21,6 +21,7 @@ export interface StoredPrincipal {
   id: string;
   display_name: string;
   roles: string[];
+  external_id?: string;
   active: boolean;
   /** Plaintext is retained only for seeded development principals and admin-created dev accounts. */
   password?: string;
@@ -157,6 +158,50 @@ export class AccessStore {
   get(id: string): StoredPrincipal | undefined {
     const p = this.principals.get(id);
     return p ? structuredClone(p) : undefined;
+  }
+
+  findByExternalId(externalId: string): StoredPrincipal | undefined {
+    for (const principal of this.principals.values()) {
+      if (principal.external_id === externalId) return structuredClone(principal);
+    }
+    return undefined;
+  }
+
+  /** Register an identity-provider subject after authentication. SitMap owns its access context. */
+  registerOidc(input: {
+    external_id: string;
+    id: string;
+    display_name: string;
+    roles: string[];
+  }): StoredPrincipal {
+    const existing = this.findByExternalId(input.external_id);
+    const mappedRoles = input.roles.filter((role) => this.roles.has(role));
+    const roles = mappedRoles.length > 0 ? [...new Set(mappedRoles)] : ['viewer'];
+    const permissions = [...new Set(roles.flatMap((role) => this.roles.get(role)?.permissions ?? []))];
+    if (existing) {
+      const current = this.principals.get(existing.id);
+      if (!current) throw new Error('OIDC principal index is inconsistent.');
+      current.display_name = input.display_name;
+      current.roles = roles;
+      current.access.permissions = permissions;
+      return structuredClone(current);
+    }
+
+    const stored: StoredPrincipal = {
+      id: input.id,
+      display_name: input.display_name,
+      external_id: input.external_id,
+      roles,
+      active: true,
+      access: {
+        org_id: 'org_training',
+        clearance: 'PUBLIC',
+        allowed_layers: [LAYER_DEFAULT],
+        permissions,
+      },
+    };
+    this.principals.set(stored.id, stored);
+    return structuredClone(stored);
   }
 
   list(): PrincipalView[] {

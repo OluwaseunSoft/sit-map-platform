@@ -1,0 +1,49 @@
+{
+  "realm": "sitmap",
+  "enabled": true,
+  "registrationAllowed": false,
+  "clients": [
+    {
+      "clientId": "sitmap-dashboard",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": true,
+      "standardFlowEnabled": true,
+      "directAccessGrantsEnabled": false,
+      "redirectUris": [
+        "https://sitmap.local/login?oidc_callback=1"
+      ],
+      "webOrigins": [
+        "https://sitmap.local"
+      ],
+      "attributes": {
+        "pkce.code.challenge.method": "S256"
+      },
+      "protocolMappers": [
+        {
+          "name": "sitmap-api-audience",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "included.custom.audience": "sitmap-api",
+            "id.token.claim": "false",
+            "access.token.claim": "true"
+          }
+        }
+      ]
+    }
+  ],
+  "roles": {
+    "realm": [],
+    "client": {
+      "sitmap-dashboard": [
+        { "name": "administrator" },
+        { "name": "analyst" },
+        { "name": "operator" },
+        { "name": "reviewer" },
+        { "name": "viewer" }
+      ]
+    }
+  }
+}
