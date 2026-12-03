@@ -1,5 +1,6 @@
 import type { AccessContext, Capability, ServerCapabilities } from '../domain.ts';
-import { ASSET_ENV, isConfigured, SERVICE_ENV } from '../adapters/external.ts';
+import { AI_MODEL_ROLES } from '../domain.ts';
+import { ASSET_ENV, isConfigured, readAiRoleConfig, SERVICE_ENV } from '../adapters/external.ts';
 import { requirePermission } from './access.ts';
 import { getOidcConfig } from './auth.ts';
 
@@ -20,7 +21,9 @@ const API_VERSION = '1.0.0';
 
 /** Bytes-per-service description, kept here so the report and adapters agree. */
 function services(): Capability[] {
-  const ai = isConfigured(SERVICE_ENV.ai.url);
+  const configuredAiRoles = AI_MODEL_ROLES.filter((role) => readAiRoleConfig(role) !== null);
+  const missingAiRoles = AI_MODEL_ROLES.filter((role) => !configuredAiRoles.includes(role));
+  const allAiRolesConfigured = missingAiRoles.length === 0;
   const embedding = isConfigured(SERVICE_ENV.embedding.url);
   const ocr = isConfigured(SERVICE_ENV.ocr.url);
   const translation = isConfigured(SERVICE_ENV.translation.url);
@@ -53,12 +56,24 @@ function services(): Capability[] {
     {
       key: 'ai_gateway',
       purpose: 'Draft analytical text for AI-eligible workflow stages.',
-      state: ai ? 'configured' : 'not_configured',
-      external: ai,
-      detail: ai
-        ? 'An OpenAI-compatible AI destination is configured; invocations are real and not simulated.'
-        : 'No AI destination configured; the gateway returns a clearly-marked stub and marks output simulated.',
+      state: allAiRolesConfigured ? 'configured' : 'not_configured',
+      external: configuredAiRoles.length > 0,
+      detail: allAiRolesConfigured
+        ? 'Every logical role has an independent OpenAI-compatible endpoint and model; calls never fall back across roles.'
+        : `Configured roles: ${configuredAiRoles.join(', ') || 'none'}. Missing roles: ${missingAiRoles.join(', ')}. Missing roles fail with 503; no stub or cross-role fallback is used.`,
     },
+    ...AI_MODEL_ROLES.map((role) => {
+      const configured = readAiRoleConfig(role) !== null;
+      return {
+        key: `ai_${role.toLowerCase()}`,
+        purpose: `OpenAI-compatible destination for ${role}.`,
+        state: configured ? 'configured' as const : 'not_configured' as const,
+        external: configured,
+        detail: configured
+          ? 'This role has its own configured endpoint and model ID.'
+          : 'This role has no complete endpoint/model configuration and fails with 503; another role is never substituted.',
+      };
+    }),
     {
       key: 'embedding',
       purpose: 'Semantic retrieval over registered document chunks.',

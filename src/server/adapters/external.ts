@@ -1,4 +1,5 @@
 import { notConfigured } from '../http/errors.ts';
+import type { AiModelRole } from '../domain.ts';
 
 /**
  * Shared seam for every external service the platform talks to.
@@ -24,6 +25,10 @@ export interface ExternalConfig {
   apiKey?: string;
 }
 
+export interface AiRoleConfig extends ExternalConfig {
+  model: string;
+}
+
 /** Read a service's configuration from the environment, or null when unset. */
 export function readConfig(urlVar: string, keyVar?: string): ExternalConfig | null {
   const url = process.env[urlVar];
@@ -37,6 +42,39 @@ export function readConfig(urlVar: string, keyVar?: string): ExternalConfig | nu
 
 export function isConfigured(urlVar: string): boolean {
   return readConfig(urlVar) !== null;
+}
+
+export const AI_ROLE_ENV = {
+  FAST_MODEL: {
+    url: 'SITMAP_AI_FAST_BASE_URL',
+    key: 'SITMAP_AI_FAST_API_KEY',
+    model: 'SITMAP_AI_FAST_MODEL',
+  },
+  REASONING_MODEL: {
+    url: 'SITMAP_AI_REASONING_BASE_URL',
+    key: 'SITMAP_AI_REASONING_API_KEY',
+    model: 'SITMAP_AI_REASONING_MODEL',
+  },
+  VISION_MODEL: {
+    url: 'SITMAP_AI_VISION_BASE_URL',
+    key: 'SITMAP_AI_VISION_API_KEY',
+    model: 'SITMAP_AI_VISION_MODEL',
+  },
+} as const satisfies Record<AiModelRole, { url: string; key: string; model: string }>;
+
+/** Read one role's independently configured OpenAI-compatible destination. */
+export function readAiRoleConfig(role: AiModelRole): AiRoleConfig | null {
+  const env = AI_ROLE_ENV[role];
+  const config = readConfig(env.url, env.key);
+  const model = process.env[env.model]?.trim();
+  if (!config || !model) return null;
+  return { ...config, model };
+}
+
+/** Return the configured model ID, if present, for policy metadata. */
+export function configuredAiModel(role: AiModelRole): string | null {
+  const model = process.env[AI_ROLE_ENV[role].model]?.trim();
+  return model || null;
 }
 
 /**
@@ -93,7 +131,6 @@ export function cosineSimilarity(a: number[], b: number[]): number {
 // Environment variable names, in one place so the capability report and each
 // adapter can never drift apart.
 export const SERVICE_ENV = {
-  ai: { url: 'SITMAP_AI_BASE_URL', key: 'SITMAP_AI_API_KEY' },
   embedding: { url: 'SITMAP_EMBEDDING_BASE_URL', key: 'SITMAP_EMBEDDING_API_KEY' },
   ocr: { url: 'SITMAP_OCR_BASE_URL', key: 'SITMAP_OCR_API_KEY' },
   translation: { url: 'SITMAP_TRANSLATION_BASE_URL', key: 'SITMAP_TRANSLATION_API_KEY' },

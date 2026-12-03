@@ -384,6 +384,9 @@ async function main() {
       token: operator,
       body: { role: 'FAST_MODEL', classification: 'INTERNAL', task: 'analysis' },
     });
+    if (res.status === 503 && res.body.code === 'not_configured') {
+      return { summary: 'refused with not_configured; no model is configured for FAST_MODEL' };
+    }
     const r = expect(res, 200, 'AI invoke');
     return { summary: `destination ${r.destination_id}, draft ${r.draft}, simulated ${r.simulated}` };
   });

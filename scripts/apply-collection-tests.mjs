@@ -1157,8 +1157,8 @@ scripts:
   - type: afterResponse
     language: text/javascript
     code: |-
-      pm.test('gateway is an explicit decision (200 or a typed refusal)', () => {
-        pm.expect([200, 403]).to.include(pm.response.code);
+      pm.test('gateway is an explicit decision (200, 403, or 503)', () => {
+        pm.expect([200, 403, 503]).to.include(pm.response.code);
       });
 
       if (pm.response.code === 200) {
@@ -1166,18 +1166,22 @@ scripts:
         pm.test('AI output is always a draft, never an approved product', () => {
           pm.expect(body.draft).to.eql(true);
         });
-        pm.test('the result is honestly marked simulated while no model is wired', () => {
-          pm.expect(body.simulated).to.eql(true);
-          pm.expect(body.adapter).to.be.a('string').and.not.empty;
+        pm.test('a successful result came from a real configured model', () => {
+          pm.expect(body.simulated).to.eql(false);
+          pm.expect(body.adapter).to.eql('openai-compatible');
         });
         pm.test('the response reports routing metadata, not prompt content', () => {
           pm.expect(body.destination_id).to.be.a('string');
           pm.expect(body.role).to.eql('FAST_MODEL');
         });
-      } else {
-        pm.test('a refused call names a typed policy reason', () => {
+      } else if (pm.response.code === 403) {
+        pm.test('a denied call names a typed policy reason', () => {
           const problem = pm.response.json();
           pm.expect(['policy_denied', 'permission_denied']).to.include(problem.code);
+        });
+      } else {
+        pm.test('an unavailable role fails closed with not_configured', () => {
+          pm.expect(pm.response.json().code).to.eql('not_configured');
         });
       }
 `,

@@ -59,9 +59,9 @@ This repository follows the programme plan in
 - Symbol catalog (WS-05): presets stay available and explicitly uncertified;
   APP-6 requires a recorded ratification plus a non-empty validated catalog with
   source/version/provenance, and encoding/decoding is limited to catalog entries
-- AI adapter seam (WS-10): the gateway selects a real OpenAI-compatible adapter
-  when `SITMAP_AI_BASE_URL` is configured, else the marked stub; a configured but
-  unreachable destination fails closed (`503 not_configured`)
+- AI adapter seam (WS-10): each logical role has its own OpenAI-compatible
+  endpoint and model; a missing or unreachable destination fails closed
+  (`503 not_configured`) with no stub or cross-role fallback
 - Embedding seam (WS-11): retrieval uses a configured embedding service (cosine
   similarity, `strategy: embedding`) or honest lexical matching (`strategy: lexical`)
 - OCR seam (WS-11): an image-only document submission is extracted by a configured
@@ -378,7 +378,8 @@ These are enforced in code and proven by tests, not just documented:
   stages are complete (`409 stage_out_of_order`); a stale run refuses execution
   (`409 stale_evidence`).
 - **Only the analysis stage is AI-eligible** — and in this slice nothing claims
-  to have used AI (`used_ai: false`), because the AI gateway is not yet wired.
+  to have used AI (`used_ai: false`), because the workflow stage does not invoke
+  the gateway yet.
 - **Products are generated from reviewed evidence and never self-approve.** A
   generated product is a `draft` with `approved: false`; the report counts carry
   their own stated limitation ("not distinct incidents or unique persons").
@@ -397,10 +398,10 @@ These are enforced in code and proven by tests, not just documented:
   id and revision; a changed citation makes the answer stale and blocks approval
   (`409 stale_evidence`), and approval is version-bound.
 - **AI is fail-closed and never self-approving.** Callers name a logical role,
-  never a provider; no matching policy is a denial (`403 policy_denied`); the
-  router never substitutes a destination to make a call succeed; and every AI
-  output is a `draft`. With no live model wired, results are marked
-  `simulated: true` so a stub can never be mistaken for model output.
+  never a provider; no matching policy is a denial (`403 policy_denied`); each
+  role has a separate local model endpoint; and every AI output is a `draft`.
+  An unconfigured or unavailable role returns `503 not_configured` rather than
+  using a stub, another role, or a cloud fallback.
 - **Imports are values-only and recover row by row.** A spreadsheet is transport,
   not an execution surface: a formula-like cell is refused, a bad row never
   discards the good ones, `dry_run` validates without writing, and imported rows
@@ -438,11 +439,12 @@ These are enforced in code and proven by tests, not just documented:
 - **A symbol object obeys the same APP-6 gate.** An overlay may hold a `symbol`
   object with exactly one position; it cannot be minted before ratification and
   catalog validation, and its SIDC must belong to that validated catalog.
-- **The AI adapter seam is fail-closed, not fallback-open.** When
-  `SITMAP_AI_BASE_URL` is configured the gateway calls the real endpoint and
-  returns `simulated: false`; when it is unreachable the call is refused
-  (`503 not_configured`) rather than silently falling back to the stub. With
-  nothing configured the stub runs and the result is `simulated: true`.
+- **The AI adapter seam is fail-closed, not fallback-open.** `FAST_MODEL`,
+  `REASONING_MODEL`, and `VISION_MODEL` each require their own
+  role-specific base URL and model ID (`SITMAP_AI_FAST_*`,
+  `SITMAP_AI_REASONING_*`, and `SITMAP_AI_VISION_*`). Configured calls return
+  `simulated: false`; missing or unreachable roles are refused
+  (`503 not_configured`) without substituting a stub or a different role.
 - **Every external seam behaves the same way.** Embedding, OCR and machine
   translation share one seam (`adapters/external.ts`): configured calls the real
   service, unconfigured or unreachable is a typed `503 not_configured` — never a
@@ -509,11 +511,12 @@ deliberately not faked:
 
 - **The running services themselves** — the owner's Linux host, and the actual
   model, vision, OCR, embedding and machine-translation *processes*. Every seam,
-  configuration surface and capability report is now real: point
-  `SITMAP_AI_BASE_URL` / `SITMAP_EMBEDDING_BASE_URL` / `SITMAP_OCR_BASE_URL` /
-  `SITMAP_TRANSLATION_BASE_URL` at them and the same code calls them, marks
-  output `simulated: false`, and fails closed when they are unreachable. What is
-  absent is the software to point at.
+  configuration surface and capability report is now real: configure
+  `SITMAP_AI_FAST_*`, `SITMAP_AI_REASONING_*`, and `SITMAP_AI_VISION_*` for the
+  respective local models, plus `SITMAP_EMBEDDING_BASE_URL`,
+  `SITMAP_OCR_BASE_URL`, and `SITMAP_TRANSLATION_BASE_URL`. The same code calls
+  them, marks AI output `simulated: false`, and fails closed when a role is
+  unconfigured or unreachable. What is absent is the software to point at.
 - **The dashboard UI bundle** — the browser SPA is built and served at `/`
   (reports with independent LTR/right rendering, a Leaflet map, products, RFIs,
   dashboards, settings, capability report, English/Arabic). What is not built is

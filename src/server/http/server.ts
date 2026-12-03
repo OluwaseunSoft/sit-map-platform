@@ -2,7 +2,8 @@ import { createServer, type IncomingMessage, type ServerResponse } from 'node:ht
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import type { ProblemCode, ProblemDetail } from '../domain.ts';
-import { ASSET_ENV, SERVICE_ENV, isConfigured, readConfig } from '../adapters/external.ts';
+import { AI_MODEL_ROLES } from '../domain.ts';
+import { ASSET_ENV, SERVICE_ENV, isConfigured, readAiRoleConfig, readConfig } from '../adapters/external.ts';
 import { ApiError } from './errors.ts';
 import { serveStatic } from './static.ts';
 import {
@@ -110,13 +111,17 @@ function forwardedHttps(req: IncomingMessage): boolean {
  * `unavailable` rather than a cheerful `ok`.
  */
 async function dependencyStatus(): Promise<Array<{ name: string; status: 'ok' | 'unavailable' }>> {
-  const probe = async (url: string | null): Promise<'ok' | 'unavailable'> => {
+  const probe = async (url: string | null, apiKey?: string): Promise<'ok' | 'unavailable'> => {
     if (!url) return 'unavailable';
     try {
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), 1500);
       try {
-        const res = await fetch(url, { method: 'GET', signal: controller.signal });
+        const res = await fetch(url, {
+          method: 'GET',
+          ...(apiKey ? { headers: { Authorization: `Bearer ${apiKey}` } } : {}),
+          signal: controller.signal,
+        });
         return res.ok ? 'ok' : 'unavailable';
       } finally {
         clearTimeout(timer);
@@ -126,7 +131,15 @@ async function dependencyStatus(): Promise<Array<{ name: string; status: 'ok' | 
     }
   };
 
-  const ai = readConfig(SERVICE_ENV.ai.url, SERVICE_ENV.ai.key);
+  const aiConfigs = AI_MODEL_ROLES.map((role) => readAiRoleConfig(role));
+  const aiProbes = await Promise.all(
+    aiConfigs.map((config) => config
+      ? probe(`${config.url}/models`, config.apiKey)
+      : Promise.resolve('unavailable' as const)),
+  );
+  const aiStatus = aiConfigs.every((config) => config !== null) && aiProbes.every((status) => status === 'ok')
+    ? 'ok'
+    : 'unavailable';
   const tiles = isConfigured(ASSET_ENV.map_tiles);
   const oidc = getOidcConfig();
   const oidcJwksUrl = getOidcJwksUrl();
@@ -143,7 +156,7 @@ async function dependencyStatus(): Promise<Array<{ name: string; status: 'ok' | 
     // Development uses local credentials; OIDC mode requires a reachable Keycloak issuer.
     { name: 'identity', status: identityStatus },
     { name: 'map_tiles', status: tiles ? 'ok' : 'unavailable' },
-    { name: 'ai_gateway', status: ai ? await probe(`${ai.url}/models`) : 'unavailable' },
+    { name: 'ai_gateway', status: aiStatus },
   ];
 }
 

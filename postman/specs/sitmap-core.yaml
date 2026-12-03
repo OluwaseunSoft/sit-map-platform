@@ -1610,9 +1610,10 @@ paths:
         1. **Policy** — looks for a policy permitting the caller's org,
            classification, role and endpoint. Policy is fail-closed: if no policy
            matches, the call is denied (`403 policy_denied`).
-        2. **Router** — maps the role to a configured destination that the policy
-           covers. The router never falls back to a different destination to make
-           a call succeed.
+        2. **Router** — maps the role to its independently configured
+           OpenAI-compatible endpoint and model. A missing or unreachable role
+           destination is refused (`503 not_configured`); the router never uses
+           another role or a stub as a fallback.
         3. **Adapter** — performs the call and returns a *draft* output.
 
         The response carries only safe audit metadata (actor, role, destination
@@ -1653,6 +1654,18 @@ paths:
                 status: 403
                 code: policy_denied
                 detail: No AI policy permits this org, classification, role and endpoint.
+        '503':
+          description: The requested role has no configured or reachable endpoint/model.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+              example:
+                type: https://sitmap.local/problems/not-configured
+                title: Not configured
+                status: 503
+                code: not_configured
+                detail: FAST_MODEL requires its own OpenAI-compatible base URL and model ID.
         '422':
           $ref: '#/components/responses/ValidationError'
 
@@ -4305,10 +4318,9 @@ components:
         product. Audit metadata records actor, role, destination, latency and
         usage — never prompt or secret content.
 
-        `simulated` is true while no live model adapter is wired: the boundary
-        (policy, router, audit) is real, but the text is produced by a
-        deterministic stub adapter, not by a model. Callers must not mistake a
-        simulated draft for model output.
+        Successful responses always have `simulated: false`: if the role's
+        endpoint is not configured or reachable, the gateway returns
+        `503 not_configured` instead of a stub or a different role's model.
       required: [id, role, draft, simulated, adapter, destination_id, destination_kind, provider, model, output, latency_ms, created_at]
       properties:
         id:
@@ -4319,14 +4331,14 @@ components:
         draft:
           type: boolean
           description: Always true. AI output is a draft for human review.
+          enum: [true]
         simulated:
           type: boolean
-          description: |
-            True when no live model adapter served the call. The routing and
-            policy decisions are real; the text is not model output.
+          description: Always false on success; missing models are refused with 503.
+          enum: [false]
         adapter:
           type: string
-          description: The adapter that served the call (for example, "stub").
+          description: The adapter that served the call (currently "openai-compatible").
         destination_id:
           type: string
         destination_kind:
