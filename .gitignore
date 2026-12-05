@@ -4,6 +4,7 @@ docs/
 .env
 .env.*
 !/.env.example
+data/osm/
 deploy/certs/
 *.tsbuildinfo
 dist/

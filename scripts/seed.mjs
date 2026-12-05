@@ -114,6 +114,36 @@ async function main() {
     return { value: r, summary: `${r.id} (status ${r.status})` };
   });
 
+  await step('submit a simulated exact-coordinate map fixture (Tripoli)', async () => {
+    const latitude = 32.8872;
+    const longitude = 13.1913;
+    const res = await call('POST', '/reports', {
+      token: operator,
+      body: {
+        provenance: {
+          source_category: 'sitmap_record',
+          original_text: `[SIMULATED MAP TEST FIXTURE] No real event is represented. Display point is Tripoli city centre at ${latitude}, ${longitude}.`,
+          sender: `training-map-fixture-${runId}`,
+          event_time: new Date().toISOString(),
+        },
+        handling: { layer, criticality: 'routine', classification: 'INTERNAL', reliability: 'F', credibility: '6' },
+        location: { kind: 'exact', latitude, longitude, precision_m: 10 },
+      },
+    });
+    const report = expect(res, 201, 'map coordinate fixture');
+    if (
+      report.location.kind !== 'exact' ||
+      report.location.latitude !== latitude ||
+      report.location.longitude !== longitude
+    ) {
+      throw new Error('Map fixture was not saved with its expected exact coordinates.');
+    }
+    return {
+      value: report,
+      summary: `${report.id} at ${latitude}, ${longitude} (simulated Tripoli map point)`,
+    };
+  });
+
   const reportB = await step('submit report B (unplaced, to be located later)', async () => {
     const res = await call('POST', '/reports', {
       token: operator,
@@ -447,13 +477,42 @@ async function main() {
     return { summary: `valid ${v.valid} (${v.valid ? 'decoded' : 'gate closed'})` };
   });
 
-  await step('record an APP-6 edition, then the same SIDC decodes', async () => {
-    expect(await call('PUT', '/symbols/app6-edition', { token: operator, body: { edition: 'APP-6 D' } }), 200, 'set edition');
+  await step('record a seed-only APP-6 decision and activate the synthetic catalog (administrator)', async () => {
+    expect(await call('PUT', '/symbols/app6-edition', {
+      token: admin,
+      body: {
+        edition: 'APP-6 D',
+        profile: 'SitMap seed test profile (not authoritative)',
+        ratified_by: 'Development seed fixture (not a real ratification)',
+        ratified_on: '2026-12-04',
+        modifier_set: [],
+      },
+    }), 200, 'set seed-only decision');
+    const validation = expect(await call('POST', '/symbols/catalog/validate', {
+      token: admin,
+      body: {
+        source: 'SitMap synthetic seed catalog',
+        version: 'test-fixture',
+        provenance: 'Synthetic test data; not an authoritative catalog or a conformance claim.',
+        entries: [
+          { id: 'sample-unit', label: 'Sample unit', sidc: '10031000161211000000' },
+          { id: 'planned-hostile-unit', label: 'Synthetic encode round-trip fixture', sidc: '1603100012AB001211' },
+        ],
+      },
+    }), 200, 'validate seed catalog');
+    if (!validation.candidate_valid || !validation.app6_available) {
+      throw new Error('The synthetic seed catalog did not open the APP-6 test gate.');
+    }
+    return { summary: 'test-only decision and synthetic catalog activated; not an APP-6 certification' };
+  });
+
+  await step('the catalogued sample SIDC decodes', async () => {
     const res = await call('POST', '/symbols/validate-sidc', {
       token: operator,
       body: { sidc: '10031000161211000000' },
     });
     const v = expect(res, 200, 'sidc validation');
+    if (!v.valid) throw new Error(`Catalogued SIDC did not validate: ${v.reason}`);
     return { summary: `valid ${v.valid}, affiliation ${v.decoded?.affiliation}` };
   });
 
@@ -468,13 +527,19 @@ async function main() {
       200,
       'sidc decode',
     );
+    if (!dec.valid || dec.decoded?.affiliation !== 'hostile' || encoded.sidc !== '1603100012AB001211') {
+      throw new Error('The synthetic SIDC encode/decode round trip did not match its catalogued fixture.');
+    }
     return { summary: `${encoded.sidc} encodes ${encoded.fields.affiliation}, decodes ${dec.decoded?.affiliation}` };
   });
 
   await step('validate a candidate symbol catalog (one good, one malformed)', async () => {
     const res = await call('POST', '/symbols/catalog/validate', {
-      token: operator,
+      token: admin,
       body: {
+        source: 'SitMap malformed-catalog seed check',
+        version: 'test-fixture',
+        provenance: 'Synthetic validation check; not an authoritative catalog.',
         entries: [
           { id: 'good', label: 'Known unit', sidc: '1603100012PB001211' },
           { id: 'bad', label: 'Malformed', sidc: 'not-a-sidc' },
@@ -482,6 +547,9 @@ async function main() {
       },
     });
     const v = expect(res, 200, 'catalog validation');
+    if (v.candidate_valid || v.valid_count !== 1 || v.invalid_count !== 1) {
+      throw new Error('The malformed catalog fixture did not produce the expected validation counts.');
+    }
     return { summary: `${v.valid_count} valid, ${v.invalid_count} invalid` };
   });
 

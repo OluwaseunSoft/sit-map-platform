@@ -1,0 +1,18 @@
+services:
+  libya-tiles:
+    image: overv/openstreetmap-tile-server:2.3.0
+    container_name: sitmap-libya-tiles
+    restart: unless-stopped
+    command: run
+    ports:
+      - '127.0.0.1:8090:80'
+    volumes:
+      - sitmap-libya-osm-data:/data/database/
+      - sitmap-libya-osm-tiles:/data/tiles/
+    shm_size: 192m
+
+volumes:
+  sitmap-libya-osm-data:
+    name: sitmap-libya-osm-data
+  sitmap-libya-osm-tiles:
+    name: sitmap-libya-osm-tiles

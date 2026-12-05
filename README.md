@@ -286,11 +286,35 @@ Denials are shown as the typed problem `code` (for example `permission_denied`),
 never a guess at why. The development accounts remain available for exercising
 the operator, reviewer, viewer, and administrator roles.
 
+For an online development preview, `npm run dev:osm-tiles` starts the API with
+OpenStreetMap's public raster tiles and displays the required attribution. This
+requires internet access and is not suitable for production or offline
+acceptance; those deployments must use approved local tiles. Follow the
+[OpenStreetMap tile usage policy](https://operations.osmfoundation.org/policies/tiles/).
+
+For a local Libya basemap on Windows, run `npm run tiles:setup` once. It
+downloads Geofabrik's Libya OpenStreetMap extract (~73 MB), imports it into
+persistent Docker volumes, and starts a tile server bound to `127.0.0.1:8090`.
+The import uses several GB of Docker storage and can take some time. Then run
+`npm run dev:local-tiles` and sign in as `usr_operator_dev`; the map view uses
+the local tiles and displays OpenStreetMap attribution. Downloaded data remains
+under the ignored `data/osm/` directory, and rendered tiles/database remain in
+Docker volumes. OpenStreetMap data is available under the ODbL; retain the
+displayed attribution when using or redistributing derived map tiles.
+
 ### Deploying on the owner server
 
 The production profile is a self-hosted Keycloak/PostgreSQL identity service,
 the SitMap API and a Caddy HTTPS reverse proxy. It requires the OIDC and
 certificate settings described in [Owner-server identity and HTTPS (ADR-02)](#owner-server-identity-and-https-adr-02).
+
+To show a basemap, set `SITMAP_MAP_TILES_URL` in `.env` to an approved,
+browser-reachable raster tile template such as
+`https://tiles.example.invalid/tiles/{z}/{x}/{y}.png`. Compose passes this value
+to the API, which publishes it to the dashboard; it does not proxy tile
+requests. Serve the tiles over HTTPS and configure the tile host for browser
+access. Leave the variable unset when no approved tile service is available;
+the dashboard will continue to show its coordinate schematic.
 
 ```bash
 cp .env.example .env
