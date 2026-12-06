@@ -93,7 +93,7 @@ if ($LASTEXITCODE -ne 0) {
 Write-Output 'Waiting for the local tile endpoint...'
 $ready = $false
 for ($attempt = 0; $attempt -lt 36; $attempt++) {
-  & curl.exe --fail --silent --output NUL 'http://127.0.0.1:8090/tile/0/0/0.png'
+  & curl.exe --fail --silent --output NUL 'http://127.0.0.1:18090/tile/0/0/0.png'
   if ($LASTEXITCODE -eq 0) {
     $ready = $true
     break
@@ -104,5 +104,5 @@ if (-not $ready) {
   throw 'The tile server did not become ready. Inspect it with: docker logs sitmap-libya-tiles'
 }
 
-Write-Output 'Local Libya tiles are ready at http://127.0.0.1:8090/tile/{z}/{x}/{y}.png'
+Write-Output 'Local Libya tiles are ready at http://127.0.0.1:18090/tile/{z}/{x}/{y}.png'
 Write-Output 'Start SitMap with: npm run dev:local-tiles'

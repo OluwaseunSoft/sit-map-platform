@@ -294,7 +294,7 @@ acceptance; those deployments must use approved local tiles. Follow the
 
 For a local Libya basemap on Windows, run `npm run tiles:setup` once. It
 downloads Geofabrik's Libya OpenStreetMap extract (~73 MB), imports it into
-persistent Docker volumes, and starts a tile server bound to `127.0.0.1:8090`.
+persistent Docker volumes, and starts a tile server bound to `127.0.0.1:18090`.
 The import uses several GB of Docker storage and can take some time. Then run
 `npm run dev:local-tiles` and sign in as `usr_operator_dev`; the map view uses
 the local tiles and displays OpenStreetMap attribution. Downloaded data remains

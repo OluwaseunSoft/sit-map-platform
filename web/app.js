@@ -354,7 +354,7 @@ async function viewMap(main) {
     const latLngs = [];
     const map = window.L.map(mapElement, { attributionControl: true });
     const attribution = resources.map_tiles_url.startsWith('https://tile.openstreetmap.org/')
-      || resources.map_tiles_url.startsWith('http://127.0.0.1:8090/tile/')
+      || resources.map_tiles_url.startsWith('http://127.0.0.1:18090/tile/')
       ? '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
       : 'Owner-provided local raster tiles';
     window.L.tileLayer(resources.map_tiles_url, {
