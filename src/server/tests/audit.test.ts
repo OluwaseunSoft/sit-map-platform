@@ -81,7 +81,7 @@ test('an AI invocation is audited as usage metadata, never prompt content', asyn
     headers: auth(token),
     body: JSON.stringify({ role: 'FAST_MODEL', classification: 'INTERNAL', task: secret }),
   });
-  // The gateway may answer (simulated) or refuse; either way no task text is stored.
+  // The gateway may answer or refuse; either way no task text is stored.
   assert.ok([200, 403, 503].includes(invoke.status));
 
   const entries = await (

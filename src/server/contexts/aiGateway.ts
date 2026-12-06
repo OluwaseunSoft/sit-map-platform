@@ -8,7 +8,12 @@ import type {
 import { AI_MODEL_ROLES } from '../domain.ts';
 import { policyDenied, notConfigured, validationError } from '../http/errors.ts';
 import { aiPolicyStore } from '../store/aiPolicyStore.ts';
-import { postJson, readConfig, SERVICE_ENV } from '../adapters/external.ts';
+import {
+  configuredAiModel,
+  postJson,
+  readAiRoleConfig,
+  type AiRoleConfig,
+} from '../adapters/external.ts';
 import { requirePermission } from './access.ts';
 
 /**
@@ -22,10 +27,8 @@ import { requirePermission } from './access.ts';
  *  - A text destination is not vision: VISION_MODEL requires a vision-capable row.
  *  - Output is always a draft. Audit metadata only — never prompt or secret text.
  *
- * NOTE: no live model adapter is wired in this slice. The policy and routing
- * decisions are real and exercised; the text comes from a deterministic stub
- * adapter, and the result is marked `simulated: true` so a caller can never
- * mistake it for model output.
+ * Each role has its own endpoint and model configuration. An absent or
+ * unreachable destination fails closed; the router never uses another role.
  */
 
 let counter = 0;
@@ -49,40 +52,17 @@ function validate(input: unknown): AiInvokeRequest {
 
 /**
  * Adapter layer. An adapter is selected by the policy's `destination_kind` and
- * provider. In the owner-server target these are local models; here the seam is
- * real and the default is a clearly-marked stub.
+ * provider. Each logical role has an independent OpenAI-compatible endpoint.
  *
- * Configuration: set `SITMAP_AI_BASE_URL` (and optionally `SITMAP_AI_API_KEY`)
- * to point at an OpenAI-compatible endpoint. When configured, the gateway sends a
- * real request; when not, it returns a deterministic draft marked
- * `simulated: true`. A configured but unreachable endpoint fails closed with
- * `503 not_configured` rather than silently falling back to the stub — a caller
- * must never mistake a stub for a real model because the network blipped.
+ * Each role requires its own base URL and model ID (`SITMAP_AI_FAST_*`,
+ * `SITMAP_AI_REASONING_*`, or `SITMAP_AI_VISION_*`); its API key is optional.
+ * Missing configuration or an unreachable endpoint returns `503 not_configured`.
  */
 
 interface AdapterResult {
   output: string;
-  simulated: boolean;
   adapter: string;
   usage: { input_tokens: number; output_tokens: number };
-}
-
-/** Deterministic stub: the honest default while no model is wired. */
-function stubAdapter(policy: AiPolicy, request: AiInvokeRequest): AdapterResult {
-  return {
-    adapter: 'stub',
-    simulated: true,
-    output:
-      `[simulated draft — ${policy.provider}/${policy.model} via ${policy.destination_kind} destination]\n` +
-      `Role: ${request.role}. Task: ${request.task ?? 'unspecified'}. ` +
-      'This boundary is real; no live model served this text.',
-    usage: { input_tokens: 0, output_tokens: 0 },
-  };
-}
-
-/** True when an OpenAI-compatible endpoint has been configured for this process. */
-export function adapterConfigured(): boolean {
-  return readConfig(SERVICE_ENV.ai.url, SERVICE_ENV.ai.key) !== null;
 }
 
 /**
@@ -91,11 +71,9 @@ export function adapterConfigured(): boolean {
  * the gateway denies rather than pretending.
  */
 async function openAiCompatibleAdapter(
-  policy: AiPolicy,
   request: AiInvokeRequest,
+  cfg: AiRoleConfig,
 ): Promise<AdapterResult> {
-  const cfg = readConfig(SERVICE_ENV.ai.url, SERVICE_ENV.ai.key)!;
-
   const json = await postJson<{
     choices?: Array<{ message?: { content?: string } }>;
     usage?: { prompt_tokens?: number; completion_tokens?: number };
@@ -103,7 +81,7 @@ async function openAiCompatibleAdapter(
     cfg,
     '/chat/completions',
     {
-      model: policy.model,
+      model: cfg.model,
       messages: [
         { role: 'system', content: `You are a ${request.role} assisting a controlled analytical workflow. Output a draft only.` },
         { role: 'user', content: request.task ? `Task: ${request.task}` : 'Provide a draft analytical summary.' },
@@ -119,7 +97,6 @@ async function openAiCompatibleAdapter(
 
   return {
     adapter: 'openai-compatible',
-    simulated: false, // a real model served this text.
     output,
     usage: {
       input_tokens: json.usage?.prompt_tokens ?? 0,
@@ -128,30 +105,27 @@ async function openAiCompatibleAdapter(
   };
 }
 
-async function runAdapter(policy: AiPolicy, request: AiInvokeRequest): Promise<AdapterResult> {
-  if (adapterConfigured()) {
-    return openAiCompatibleAdapter(policy, request);
-  }
-  return stubAdapter(policy, request);
-}
-
 export async function invokeAiGateway(access: AccessContext, input: unknown): Promise<AiInvokeResult> {
   requirePermission(access, 'ai.invoke');
   const request = validate(input);
 
   // Policy: fail-closed. No matching row (org × classification × role × dest) = deny.
-  const policy = aiPolicyStore.match({
+  const matchedPolicy = aiPolicyStore.match({
     org_id: access.org_id,
     classification: request.classification,
     role: request.role,
     ...(request.destination_id ? { destination_id: request.destination_id } : {}),
   });
 
-  if (!policy) {
+  if (!matchedPolicy) {
     throw policyDenied(
       'No AI policy permits this org, classification, role and destination. Policy is fail-closed.',
     );
   }
+  const policy = {
+    ...matchedPolicy,
+    model: configuredAiModel(request.role) ?? matchedPolicy.model,
+  };
 
   // The router never widens permission: a demanded destination must be the one
   // policy names. (match() already enforces this; re-asserted for clarity.)
@@ -171,15 +145,22 @@ export async function invokeAiGateway(access: AccessContext, input: unknown): Pr
     throw policyDenied('RESTRICTED may not use a cloud destination without explicit authorisation.');
   }
 
+  const config = readAiRoleConfig(request.role);
+  if (!config) {
+    throw notConfigured(
+      `${request.role} requires its own OpenAI-compatible base URL and model ID; no other role is used as a fallback.`,
+    );
+  }
+
   const started = Date.now();
-  const { output, simulated, adapter, usage } = await runAdapter(policy, request);
+  const { output, adapter, usage } = await openAiCompatibleAdapter(request, config);
   const latency_ms = Math.max(0, Date.now() - started);
 
   return {
     id: nextInvocationId(),
     role: request.role,
     draft: true,
-    simulated,
+    simulated: false,
     adapter,
     destination_id: policy.destination_id,
     destination_kind: policy.destination_kind,
@@ -195,5 +176,10 @@ export async function invokeAiGateway(access: AccessContext, input: unknown): Pr
 export function listAiPolicies(access: AccessContext): AiPolicy[] {
   requirePermission(access, 'ai.policy.read');
   // Only the caller's own org's rows are visible.
-  return aiPolicyStore.list().filter((p) => p.org_id === access.org_id);
+  return aiPolicyStore.list()
+    .filter((p) => p.org_id === access.org_id)
+    .map((policy) => ({
+      ...policy,
+      model: configuredAiModel(policy.role) ?? policy.model,
+    }));
 }

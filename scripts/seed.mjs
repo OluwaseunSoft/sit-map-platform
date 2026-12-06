@@ -1,8 +1,7 @@
 #!/usr/bin/env node
 /**
- * Seeds the local SitMap slice with a worked end-to-end example, using all
- * three development principals so the separation-of-duties properties are
- * visible in the seeded data.
+ * Seeds a fictional, multi-clearance training story and a worked end-to-end
+ * example, using all four development principals to demonstrate role scoping.
  *
  * It is idempotent in spirit — each run stamps unique sender references, so a
  * second run adds fresh reports rather than colliding with the first.
@@ -95,7 +94,7 @@ async function main() {
       body: {
         provenance: {
           source_category: 'field_report',
-          original_text: `Patrol observed two unidentified vehicles near the eastern checkpoint at approximately 07:10 local time. [seed ${runId}]`,
+          original_text: `[FICTIONAL TRAINING EXERCISE - BLUE LANTERN] Exercise patrol records two relief vehicles delayed near Ajdabiya while staff confirm access to an eastern distribution point. No actual convoy or event is represented. [seed ${runId}]`,
           sender: `patrol-delta-${runId}`,
           event_time: '2026-11-20T07:10:00Z',
           receipt_time: '2026-11-20T07:42:00Z',
@@ -114,13 +113,43 @@ async function main() {
     return { value: r, summary: `${r.id} (status ${r.status})` };
   });
 
+  await step('submit a simulated exact-coordinate map fixture (Tripoli)', async () => {
+    const latitude = 32.8872;
+    const longitude = 13.1913;
+    const res = await call('POST', '/reports', {
+      token: operator,
+      body: {
+        provenance: {
+          source_category: 'sitmap_record',
+          original_text: `[FICTIONAL TRAINING EXERCISE - BLUE LANTERN] No real event is represented. Display point is the Tripoli town reference at ${latitude}, ${longitude}.`,
+          sender: `training-map-fixture-${runId}`,
+          event_time: new Date().toISOString(),
+        },
+        handling: { layer, criticality: 'routine', classification: 'INTERNAL', reliability: 'F', credibility: '6' },
+        location: { kind: 'exact', latitude, longitude, precision_m: 10 },
+      },
+    });
+    const report = expect(res, 201, 'map coordinate fixture');
+    if (
+      report.location.kind !== 'exact' ||
+      report.location.latitude !== latitude ||
+      report.location.longitude !== longitude
+    ) {
+      throw new Error('Map fixture was not saved with its expected exact coordinates.');
+    }
+    return {
+      value: report,
+      summary: `${report.id} at ${latitude}, ${longitude} (simulated Tripoli map point)`,
+    };
+  });
+
   const reportB = await step('submit report B (unplaced, to be located later)', async () => {
     const res = await call('POST', '/reports', {
       token: operator,
       body: {
         provenance: {
           source_category: 'internal_system',
-          original_text: `System log notes a vehicle movement near the coastal road. [seed ${runId}]`,
+          original_text: `[FICTIONAL TRAINING EXERCISE - BLUE LANTERN] Simulated system log notes a scheduled water-kit vehicle delay near the coastal route; no real movement is reported. [seed ${runId}]`,
           sender: `sys-log-${runId}`,
           event_time: '2026-11-21T14:05:00Z',
         },
@@ -137,7 +166,7 @@ async function main() {
       body: {
         provenance: {
           source_category: 'field_report',
-          original_text: `Patrol observed two unidentified vehicles near the eastern checkpoint at approximately 07:10 local time. [seed ${runId}]`,
+          original_text: `[FICTIONAL TRAINING EXERCISE - BLUE LANTERN] Exercise patrol records two relief vehicles delayed near Ajdabiya while staff confirm access to an eastern distribution point. No actual convoy or event is represented. [seed ${runId}]`,
           sender: `patrol-delta-${runId}`,
           event_time: '2026-11-20T07:10:00Z',
         },
@@ -154,7 +183,7 @@ async function main() {
       body: {
         provenance: {
           source_category: 'internal_system',
-          original_text: `Follow-up log from the same source notes a second movement on the coastal road. [seed ${runId}]`,
+          original_text: `[FICTIONAL TRAINING EXERCISE - BLUE LANTERN] Follow-up log from the same simulated source records a second water-kit scheduling update on the coastal route; no real movement is reported. [seed ${runId}]`,
           sender: `sys-log-${runId}`,
           event_time: '2026-11-22T09:30:00Z',
         },
@@ -163,6 +192,129 @@ async function main() {
     });
     const r = expect(res, 201, 'report C');
     return { value: r, summary: `${r.id} (same sender as report B, so collation can propose a candidate)` };
+  });
+
+  await step('seed fictional Blue Lantern story reports for public and internal clearances', async () => {
+    const now = Date.now();
+    const eventTime = (daysAgo, hour) => new Date(now - daysAgo * 24 * 60 * 60 * 1000 + hour * 60 * 60 * 1000).toISOString();
+    const records = [
+      {
+        slug: 'public-advisory',
+        place: 'Tripoli',
+        latitude: 32.8872,
+        longitude: 13.1913,
+        classification: 'PUBLIC',
+        criticality: 'routine',
+        reliability: 'B',
+        credibility: '2',
+        daysAgo: 8,
+        hour: 6,
+        text: 'Exercise civil-protection bulletin advises residents to use elevated public routes after scenario rainfall. No real alert or weather event is represented.',
+      },
+      {
+        slug: 'misrata-supplies',
+        place: 'Misrata',
+        latitude: 32.3754,
+        longitude: 15.0925,
+        classification: 'PUBLIC',
+        criticality: 'routine',
+        reliability: 'C',
+        credibility: '3',
+        daysAgo: 7,
+        hour: 9,
+        text: 'Exercise logistics update states 120 household water kits are staged for a fictional relief distribution. This is not a real stock count or shipment.',
+      },
+      {
+        slug: 'sirte-traffic',
+        place: 'Sirte',
+        latitude: 31.2089,
+        longitude: 16.5887,
+        classification: 'PUBLIC',
+        criticality: 'priority',
+        reliability: 'B',
+        credibility: '2',
+        daysAgo: 6,
+        hour: 8,
+        text: 'Exercise traffic desk records a temporary slow-moving diversion on the coastal approach; the road is assumed open. No real closure or traffic event is claimed.',
+      },
+      {
+        slug: 'ajdabiya-route',
+        place: 'Ajdabiya',
+        latitude: 30.755,
+        longitude: 20.226,
+        classification: 'INTERNAL',
+        criticality: 'priority',
+        reliability: 'C',
+        credibility: '3',
+        daysAgo: 5,
+        hour: 11,
+        text: 'Fictional convoy in the exercise is rerouted from a low-lying service road to a paved corridor, adding a simulated 90-minute delay. No real convoy or road condition is reported.',
+      },
+      {
+        slug: 'benghazi-inventory',
+        place: 'Benghazi',
+        latitude: 32.1167,
+        longitude: 20.0667,
+        classification: 'INTERNAL',
+        criticality: 'routine',
+        reliability: 'B',
+        credibility: '2',
+        daysAgo: 4,
+        hour: 10,
+        text: 'Fictional exercise warehouse tally records 240 water filters available for planning. This is not a real inventory or supply commitment.',
+      },
+      {
+        slug: 'derna-shelter-check',
+        place: 'Derna',
+        latitude: 32.767,
+        longitude: 22.637,
+        classification: 'INTERNAL',
+        criticality: 'routine',
+        reliability: 'D',
+        credibility: '4',
+        daysAgo: 3,
+        hour: 14,
+        text: 'Exercise planning note identifies two hypothetical shelter sites for a supply-readiness check. No real shelters, residents, or damage are described.',
+      },
+    ];
+
+    for (const record of records) {
+      const event_time = eventTime(record.daysAgo, record.hour);
+      const receipt_time = new Date(Date.parse(event_time) + 20 * 60 * 1000).toISOString();
+      const report = expect(await call('POST', '/reports', {
+        token: operator,
+        body: {
+          provenance: {
+            source_category: 'sitmap_record',
+            original_text: `[FICTIONAL TRAINING EXERCISE - BLUE LANTERN] ${record.text}`,
+            sender: `exercise-blue-lantern-${record.slug}-${runId}`,
+            event_time,
+            receipt_time,
+          },
+          handling: {
+            layer,
+            criticality: record.criticality,
+            classification: record.classification,
+            reliability: record.reliability,
+            credibility: record.credibility,
+          },
+          location: {
+            kind: 'town',
+            place_name: record.place,
+            country: 'Libya',
+            latitude: record.latitude,
+            longitude: record.longitude,
+            precision_m: 5000,
+            basis_note: 'Fictional exercise placement at the town reference point; not a real incident site.',
+          },
+        },
+      }), 201, `Blue Lantern report for ${record.place}`);
+      if (!report.provenance.original_text.startsWith('[FICTIONAL TRAINING EXERCISE - BLUE LANTERN]')) {
+        throw new Error(`The Blue Lantern report for ${record.place} is missing its fictional-data marker.`);
+      }
+    }
+
+    return { summary: '6 fictional reports: 3 PUBLIC for every role and 3 INTERNAL for cleared roles; town-center map references only' };
   });
 
   if (!reportA) {
@@ -384,6 +536,9 @@ async function main() {
       token: operator,
       body: { role: 'FAST_MODEL', classification: 'INTERNAL', task: 'analysis' },
     });
+    if (res.status === 503 && res.body.code === 'not_configured') {
+      return { summary: 'refused with not_configured; no model is configured for FAST_MODEL' };
+    }
     const r = expect(res, 200, 'AI invoke');
     return { summary: `destination ${r.destination_id}, draft ${r.draft}, simulated ${r.simulated}` };
   });
@@ -400,8 +555,8 @@ async function main() {
   // ---- 10. Overlay layers (operator, map surface) -------------------------
   console.log('\n10. Overlay layers — as operator (overlay.edit)');
 
-  const overlay = await step('create an overlay layer and add a polygon', async () => {
-    const created = expect(await call('POST', '/overlays', { token: operator, body: { name: `Operational boundary ${runId}` } }), 201, 'overlay');
+  const overlay = await step('create a fictional Blue Lantern exercise overlay', async () => {
+    const created = expect(await call('POST', '/overlays', { token: operator, body: { name: `Blue Lantern fictional exercise area ${runId}` } }), 201, 'overlay');
     const withObject = expect(
       await call('POST', `/overlays/${created.id}/objects`, {
         token: operator,
@@ -444,13 +599,42 @@ async function main() {
     return { summary: `valid ${v.valid} (${v.valid ? 'decoded' : 'gate closed'})` };
   });
 
-  await step('record an APP-6 edition, then the same SIDC decodes', async () => {
-    expect(await call('PUT', '/symbols/app6-edition', { token: operator, body: { edition: 'APP-6 D' } }), 200, 'set edition');
+  await step('record a seed-only APP-6 decision and activate the synthetic catalog (administrator)', async () => {
+    expect(await call('PUT', '/symbols/app6-edition', {
+      token: admin,
+      body: {
+        edition: 'APP-6 D',
+        profile: 'SitMap seed test profile (not authoritative)',
+        ratified_by: 'Development seed fixture (not a real ratification)',
+        ratified_on: '2026-12-04',
+        modifier_set: [],
+      },
+    }), 200, 'set seed-only decision');
+    const validation = expect(await call('POST', '/symbols/catalog/validate', {
+      token: admin,
+      body: {
+        source: 'SitMap synthetic seed catalog',
+        version: 'test-fixture',
+        provenance: 'Synthetic test data; not an authoritative catalog or a conformance claim.',
+        entries: [
+          { id: 'sample-unit', label: 'Sample unit', sidc: '10031000161211000000' },
+          { id: 'planned-hostile-unit', label: 'Synthetic encode round-trip fixture', sidc: '1603100012AB001211' },
+        ],
+      },
+    }), 200, 'validate seed catalog');
+    if (!validation.candidate_valid || !validation.app6_available) {
+      throw new Error('The synthetic seed catalog did not open the APP-6 test gate.');
+    }
+    return { summary: 'test-only decision and synthetic catalog activated; not an APP-6 certification' };
+  });
+
+  await step('the catalogued sample SIDC decodes', async () => {
     const res = await call('POST', '/symbols/validate-sidc', {
       token: operator,
       body: { sidc: '10031000161211000000' },
     });
     const v = expect(res, 200, 'sidc validation');
+    if (!v.valid) throw new Error(`Catalogued SIDC did not validate: ${v.reason}`);
     return { summary: `valid ${v.valid}, affiliation ${v.decoded?.affiliation}` };
   });
 
@@ -465,13 +649,19 @@ async function main() {
       200,
       'sidc decode',
     );
+    if (!dec.valid || dec.decoded?.affiliation !== 'hostile' || encoded.sidc !== '1603100012AB001211') {
+      throw new Error('The synthetic SIDC encode/decode round trip did not match its catalogued fixture.');
+    }
     return { summary: `${encoded.sidc} encodes ${encoded.fields.affiliation}, decodes ${dec.decoded?.affiliation}` };
   });
 
   await step('validate a candidate symbol catalog (one good, one malformed)', async () => {
     const res = await call('POST', '/symbols/catalog/validate', {
-      token: operator,
+      token: admin,
       body: {
+        source: 'SitMap malformed-catalog seed check',
+        version: 'test-fixture',
+        provenance: 'Synthetic validation check; not an authoritative catalog.',
         entries: [
           { id: 'good', label: 'Known unit', sidc: '1603100012PB001211' },
           { id: 'bad', label: 'Malformed', sidc: 'not-a-sidc' },
@@ -479,6 +669,9 @@ async function main() {
       },
     });
     const v = expect(res, 200, 'catalog validation');
+    if (v.candidate_valid || v.valid_count !== 1 || v.invalid_count !== 1) {
+      throw new Error('The malformed catalog fixture did not produce the expected validation counts.');
+    }
     return { summary: `${v.valid_count} valid, ${v.invalid_count} invalid` };
   });
 

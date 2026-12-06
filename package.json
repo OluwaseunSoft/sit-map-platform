@@ -10,6 +10,9 @@
   "scripts": {
     "start": "node src/server/main.ts",
     "dev": "node --watch src/server/main.ts",
+    "dev:osm-tiles": "node scripts/dev-osm-tiles.mjs",
+    "dev:local-tiles": "node scripts/dev-local-tiles.mjs",
+    "tiles:setup": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/setup-libya-tiles.ps1",
     "seed": "node scripts/seed.mjs",
     "acceptance": "node scripts/acceptance.mjs",
     "test": "node --test --experimental-strip-types \"src/server/tests/*.test.ts\"",
@@ -21,6 +24,7 @@
   },
   "dependencies": {
     "jose": "5.10.0",
-    "leaflet": "1.9.4"
+    "leaflet": "1.9.4",
+    "pg": "^8.13.1"
   }
 }
