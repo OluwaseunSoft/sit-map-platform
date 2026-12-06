@@ -349,6 +349,8 @@ async function viewMap(main) {
 
   const colour = { PUBLIC: '#35c48a', INTERNAL: '#4c8dff', CONFIDENTIAL: '#e0a33a', RESTRICTED: '#e0564a' };
   const mapElement = h('div', { class: 'map', id: 'sitmap-map' });
+  panel.append(mapElement);
+  main.append(panel);
 
   if (resources.map_tiles_url && typeof window.L !== 'undefined') {
     const latLngs = [];
@@ -459,9 +461,7 @@ async function viewMap(main) {
     mapElement.append(svg);
   }
 
-  panel.append(mapElement);
   panel.append(h('p', { class: 'tile-note' }, t('ui.mapNote')));
-  main.append(panel);
 
   const list = h('div', { class: 'panel' }, h('h3', {}, `${t('nav.overlays')} (${overlays.length})`));
   if (overlays.length === 0) list.append(h('p', { class: 'muted' }, t('ui.noOverlays')));
@@ -536,24 +536,173 @@ async function viewRfis(main) {
 }
 
 async function viewDashboards(main) {
-  const [runs, stats] = await Promise.all([
-    api('/collation-runs'),
-    api('/stats/evidence_quality?layer=training-libya'),
-  ]);
-  const panel = h('div', { class: 'panel' }, h('h2', {}, t('ui.dashboards')));
-  panel.append(h('div', { class: 'grid' },
-    stat(t('ui.reportsInPeriod'), stats.total),
-    stat(t('ui.collationRuns'), runs.length),
-  ));
-  if (stats.reliability) {
-    panel.append(h('h3', {}, `${t('report.reliability')} (${t('ui.notProbabilities')})`));
-    const table = h('table', {}, h('thead', {}, h('tr', {}, h('th', {}, 'grade'), h('th', {}, t('ui.count')))));
-    const tb = h('tbody', {});
-    for (const row of stats.reliability) tb.append(h('tr', {}, h('td', {}, row.key), h('td', {}, row.count)));
-    table.append(tb);
-    panel.append(table);
+  const reportPage = await api('/reports?layer=training-libya&limit=50');
+  const reports = reportPage.items || [];
+  const total = reports.length;
+  const located = reports.filter((report) => report.location
+    && Number.isFinite(report.location.latitude)
+    && Number.isFinite(report.location.longitude)).length;
+  const locationCoverage = total ? Math.round((located / total) * 100) : 0;
+  const strongGrades = reports.filter((report) => ['A', 'B', 'C'].includes(report.handling.reliability)).length;
+  const qualityShare = total ? Math.round((strongGrades / total) * 100) : 0;
+  const priorityCount = reports.filter((report) => ['priority', 'immediate'].includes(report.handling.criticality)).length;
+  const publishedCount = reports.filter((report) => report.status === 'published').length;
+  const trainingChip = h('span', { class: 'badge dashboard-training' }, t('dashboard.training'));
+  const heading = h('div', { class: 'dashboard-heading' },
+    h('div', {},
+      h('p', { class: 'dashboard-eyebrow' }, t('dashboard.subtitle')),
+      h('h2', {}, t('dashboard.title')),
+      h('p', { class: 'muted' }, t('dashboard.sampleNotice')),
+    ),
+    trainingChip,
+  );
+  const overview = h('section', { class: 'dashboard-kpis', 'aria-label': t('dashboard.overview') },
+    stat(t('dashboard.reportsInScope'), total),
+    stat(t('dashboard.locatedReports'), `${located} / ${total}`),
+    stat(t('dashboard.priorityQueue'), priorityCount),
+    stat(t('dashboard.publishedReports'), publishedCount),
+  );
+  overview.children[0].classList.add('dashboard-kpi', 'kpi-cyan');
+  overview.children[1].classList.add('dashboard-kpi', 'kpi-blue');
+  overview.children[2].classList.add('dashboard-kpi', 'kpi-amber');
+  overview.children[3].classList.add('dashboard-kpi', 'kpi-violet');
+
+  const reliabilityRows = ['A', 'B', 'C', 'D', 'E', 'F'].map((key) => ({
+    key,
+    count: reports.filter((report) => report.handling.reliability === key).length,
+  }));
+  const maxReliability = Math.max(1, ...reliabilityRows.map((row) => row.count));
+  const reliabilityChart = h('div', { class: 'grade-chart', role: 'img', 'aria-label': t('dashboard.reliabilityChart') },
+    reliabilityRows.map((row) => h('div', { class: 'grade-row' },
+      h('span', { class: 'grade-label' }, row.key),
+      h('div', { class: 'grade-track' },
+        h('span', { class: `grade-fill grade-${row.key.toLowerCase()}`, style: `width:${Math.round((row.count / maxReliability) * 100)}%` }),
+      ),
+      h('span', { class: 'grade-count' }, row.count),
+    )),
+  );
+  const gauge = (label, value, detail, tone) => h('div', { class: `gauge-card ${tone}` },
+    h('div', { class: 'gauge-ring', style: `--gauge-value:${value}` },
+      h('div', { class: 'gauge-center' },
+        h('strong', {}, `${value}%`),
+        h('span', {}, t('dashboard.ofRecords')),
+      ),
+    ),
+    h('div', { class: 'gauge-copy' },
+      h('strong', {}, label),
+      h('span', { class: 'muted' }, detail),
+    ),
+  );
+  const analytics = h('section', { class: 'dashboard-analytics' },
+    h('article', { class: 'panel dashboard-panel activity-panel' },
+      h('div', { class: 'dashboard-panel-heading' },
+        h('div', {}, h('h3', {}, t('dashboard.activity')), h('p', { class: 'muted' }, t('dashboard.activityRange'))),
+        h('span', { class: 'badge' }, `${reports.length} ${t('dashboard.reportsLoaded')}`),
+      ),
+      activityChart(reports),
+    ),
+    h('article', { class: 'panel dashboard-panel quality-panel' },
+      h('div', { class: 'dashboard-panel-heading' },
+        h('div', {}, h('h3', {}, t('dashboard.sourceReliability')), h('p', { class: 'muted' }, t('ui.notProbabilities'))),
+      ),
+      reliabilityChart,
+      h('div', { class: 'gauge-grid' },
+        gauge(t('dashboard.strongGrades'), qualityShare, t('dashboard.strongGradesNote'), 'gauge-teal'),
+        gauge(t('dashboard.locationCoverage'), locationCoverage, t('dashboard.locationCoverageNote'), 'gauge-blue'),
+      ),
+    ),
+  );
+  const classificationCounts = ['PUBLIC', 'INTERNAL', 'CONFIDENTIAL', 'RESTRICTED'].map((key) => ({
+    key,
+    count: reports.filter((report) => report.handling.classification === key).length,
+  }));
+  const classificationTotal = Math.max(1, reports.length);
+  const classificationPanel = h('article', { class: 'panel dashboard-panel classification-panel' },
+    h('div', { class: 'dashboard-panel-heading' },
+      h('div', {}, h('h3', {}, t('dashboard.classificationMix')), h('p', { class: 'muted' }, t('dashboard.latestRecords'))),
+    ),
+    h('div', { class: 'classification-stack', role: 'img', 'aria-label': t('dashboard.classificationChart') },
+      classificationCounts.map((row) => row.count
+        ? h('span', { class: `classification-segment classification-${row.key.toLowerCase()}`, style: `width:${(row.count / classificationTotal) * 100}%` })
+        : null),
+    ),
+    h('div', { class: 'classification-legend' }, classificationCounts.map((row) =>
+      h('span', {}, h('i', { class: `legend-dot classification-${row.key.toLowerCase()}` }), row.key, h('strong', {}, row.count)),
+    )),
+  );
+  const recent = h('article', { class: 'panel dashboard-panel recent-panel' },
+    h('div', { class: 'dashboard-panel-heading' },
+      h('div', {}, h('h3', {}, t('dashboard.recentReports')), h('p', { class: 'muted' }, t('dashboard.latestRecords'))),
+      h('button', { class: 'ghost', onclick: () => { state.view = 'reports'; currentReportId = null; renderNav(); renderView(); } }, t('dashboard.viewReports')),
+    ),
+    recentReportsTable(reports.slice(0, 5)),
+  );
+
+  main.append(
+    heading,
+    overview,
+    analytics,
+    h('section', { class: 'dashboard-bottom' }, classificationPanel, recent),
+  );
+}
+
+function activityChart(reports) {
+  const now = Date.now();
+  const start = now - 30 * 24 * 60 * 60 * 1000;
+  const buckets = Array.from({ length: 5 }, (_, index) => ({
+    start: start + index * ((now - start) / 5),
+    count: 0,
+  }));
+  for (const report of reports) {
+    const time = Date.parse(report.provenance.event_time || report.created_at);
+    if (!Number.isFinite(time) || time < start || time > now) continue;
+    const index = Math.min(buckets.length - 1, Math.floor(((time - start) / (now - start)) * buckets.length));
+    buckets[index].count += 1;
   }
-  main.append(panel);
+  const max = Math.max(1, ...buckets.map((bucket) => bucket.count));
+  const formatter = new Intl.DateTimeFormat(state.locale, { month: 'short', day: 'numeric' });
+  return h('div', { class: 'activity-bars', role: 'img', 'aria-label': t('dashboard.activityChart') },
+    buckets.map((bucket) => {
+      const end = bucket.start + ((now - start) / buckets.length);
+      return h('div', { class: 'activity-bar' },
+        h('div', { class: 'activity-bar-value' }, bucket.count),
+        h('div', { class: 'activity-bar-track' },
+          h('span', { style: `height:${bucket.count ? Math.max(8, (bucket.count / max) * 100) : 0}%` }),
+        ),
+        h('span', { class: 'activity-bar-label' }, formatter.format(new Date(bucket.start)), '–', formatter.format(new Date(end))),
+      );
+    }),
+  );
+}
+
+function recentReportsTable(reports) {
+  const table = h('table', { class: 'dashboard-table' },
+    h('thead', {}, h('tr', {},
+      h('th', {}, t('ui.id')),
+      h('th', {}, t('ui.criticality')),
+      h('th', {}, t('ui.status')),
+      h('th', {}, t('report.classification')),
+      h('th', {}, t('report.location')),
+    )),
+  );
+  const body = h('tbody', {});
+  if (!reports.length) {
+    body.append(h('tr', {}, h('td', { colspan: '5', class: 'muted' }, t('dashboard.noReports'))));
+  }
+  for (const report of reports) {
+    const place = report.location?.place_name || (report.location?.kind === 'exact'
+      ? `${report.location.latitude.toFixed(2)}, ${report.location.longitude.toFixed(2)}`
+      : t('ui.unplaced'));
+    body.append(h('tr', { onclick: () => { state.view = 'reports'; currentReportId = report.id; renderNav(); renderView(); } },
+      h('td', { class: 'dashboard-report-id' }, report.id),
+      h('td', {}, h('span', { class: `badge criticality-${report.handling.criticality}` }, t(`dashboard.${report.handling.criticality}`))),
+      h('td', {}, h('span', { class: `badge ${report.status === 'published' ? 'pub' : 'pending'}` }, report.status.replace('_', ' '))),
+      h('td', {}, report.handling.classification),
+      h('td', { class: 'dashboard-place' }, place),
+    ));
+  }
+  table.append(body);
+  return table;
 }
 
 async function viewSettings(main) {

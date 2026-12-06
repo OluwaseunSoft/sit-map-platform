@@ -242,9 +242,9 @@ test('the en and ar catalogs share every key the dashboard uses', async () => {
   const en = await (await fetch(`${base}/i18n/en`, { headers: { Authorization: `Bearer ${token}` } })).json();
   const ar = await (await fetch(`${base}/i18n/ar`, { headers: { Authorization: `Bearer ${token}` } })).json();
 
-  const uiKeys = Object.keys(en.messages).filter((k) => k.startsWith('ui.'));
-  assert.ok(uiKeys.length >= 20, 'the dashboard contributes its own ui.* keys');
-  for (const key of uiKeys) {
+  const dashboardKeys = Object.keys(en.messages).filter((key) => key.startsWith('ui.') || key.startsWith('dashboard.'));
+  assert.ok(dashboardKeys.length >= 20, 'the dashboard contributes ui.* and dashboard.* keys');
+  for (const key of dashboardKeys) {
     assert.ok(ar.messages[key], `missing Arabic for ${key}`);
     assert.notEqual(ar.messages[key], key, `${key} must be translated, not echoed`);
   }

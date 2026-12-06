@@ -245,7 +245,7 @@ build step, no ORM dependency, per ADR-08 / risk R-02).
 NODE_ENV=development npm start # dashboard: http://localhost:8081/
                                 # API:       http://localhost:8081/api/v1
 npm test                       # behavioural tests (node:test)
-npm run seed                   # seed a worked example (server must be running)
+npm run seed                   # seed fictional training reports (server must be running)
 ```
 
 SitMap defaults to port `8081` so it can run alongside services using port
