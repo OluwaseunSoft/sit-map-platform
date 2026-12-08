@@ -1386,7 +1386,8 @@ paths:
       summary: Raise a Request For Information
       description: |
         Creates an RFI in `open` status. A question must be specific enough to
-        answer from evidence; an RFI is a request, not a conclusion.
+        answer from evidence; an RFI is a request, not a conclusion. Optional
+        coordinates can identify the location the question concerns.
       security:
         - bearerAuth: []
       requestBody:
@@ -4162,6 +4163,9 @@ components:
           type: string
           minLength: 1
           description: The specific question to be answered from evidence.
+        coordinates:
+          $ref: '#/components/schemas/Position'
+          description: Optional latitude and longitude for the location the RFI concerns.
         priority:
           $ref: '#/components/schemas/RfiPriority'
         due_date:
@@ -4249,6 +4253,9 @@ components:
           pattern: '^rfi_[0-9a-f]{24}$'
         question:
           type: string
+        coordinates:
+          $ref: '#/components/schemas/Position'
+          description: Optional latitude and longitude for the location the RFI concerns.
         priority:
           $ref: '#/components/schemas/RfiPriority'
         status:
@@ -4504,6 +4511,7 @@ components:
 
     Position:
       type: object
+      description: Geographic coordinates in decimal degrees.
       required: [latitude, longitude]
       properties:
         latitude:

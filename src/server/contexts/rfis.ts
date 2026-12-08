@@ -4,6 +4,7 @@ import type {
   RfiAnswerUpsert,
   RfiApproval,
   RfiCreate,
+  Position,
   SourceLink,
 } from '../domain.ts';
 import { notFound, staleEvidence, validationError } from '../http/errors.ts';
@@ -18,6 +19,21 @@ function validateCreate(input: unknown): RfiCreate {
   const errors: Array<{ field: string; message: string }> = [];
   if (typeof body.question !== 'string' || body.question.trim().length === 0) {
     errors.push({ field: 'question', message: 'A question is required.' });
+  }
+  if (body.coordinates !== undefined) {
+    const coordinates = body.coordinates as Position | null;
+    if (!coordinates || typeof coordinates !== 'object') {
+      errors.push({ field: 'coordinates', message: 'Must contain a valid latitude and longitude pair.' });
+    } else {
+      if (typeof coordinates.latitude !== 'number' || !Number.isFinite(coordinates.latitude)
+        || coordinates.latitude < -90 || coordinates.latitude > 90) {
+        errors.push({ field: 'coordinates.latitude', message: 'Must be a finite number between -90 and 90.' });
+      }
+      if (typeof coordinates.longitude !== 'number' || !Number.isFinite(coordinates.longitude)
+        || coordinates.longitude < -180 || coordinates.longitude > 180) {
+        errors.push({ field: 'coordinates.longitude', message: 'Must be a finite number between -180 and 180.' });
+      }
+    }
   }
   if (body.priority !== undefined && !RFI_PRIORITIES.includes(body.priority as string)) {
     errors.push({ field: 'priority', message: `Must be one of ${RFI_PRIORITIES.join(', ')}.` });

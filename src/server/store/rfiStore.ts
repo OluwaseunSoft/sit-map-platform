@@ -26,6 +26,7 @@ export class RfiStore {
     const rfi: Rfi = {
       id: nextRfiId(),
       question: input.question,
+      ...(input.coordinates ? { coordinates: input.coordinates } : {}),
       priority: (input.priority ?? 'routine') as RfiPriority,
       status: 'open',
       ...(input.due_date ? { due_date: input.due_date } : {}),

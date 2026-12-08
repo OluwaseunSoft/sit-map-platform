@@ -70,7 +70,7 @@ export const DEFAULT_ROLES: Role[] = [
     permissions: [
       'report.ingest', 'report.read', 'report.translate', 'location.edit',
       'workflow.run', 'product.generate', 'product.review', 'product.export',
-      'collation.run', 'overlay.read', 'overlay.edit', 'knowledge.read',
+      'collation.run', 'rfi.create', 'rfi.read', 'overlay.read', 'overlay.edit', 'knowledge.read',
       'knowledge.upload',
     ],
   },

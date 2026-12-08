@@ -524,13 +524,92 @@ async function viewRfis(main) {
   const rfis = await api('/rfis');
   const panel = h('div', { class: 'panel' }, h('h2', {}, t('nav.rfis')));
   const ul = h('ul', { class: 'plain' });
-  if (rfis.length === 0) ul.append(h('li', { class: 'muted' }, t('ui.noRfis')));
-  for (const r of rfis) {
-    ul.append(h('li', {},
-      h('span', { class: `badge ${r.answer && r.answer.approved ? 'pub' : 'pending'}` }, r.answer ? (r.answer.approved ? 'approved' : 'answered') : r.status),
-      ` ${r.question}`,
+  const renderRfis = () => {
+    clear(ul);
+    if (rfis.length === 0) ul.append(h('li', { class: 'muted' }, t('ui.noRfis')));
+    for (const r of rfis) {
+      ul.append(h('li', {},
+        h('span', { class: `badge ${r.answer && r.answer.approved ? 'pub' : 'pending'}` }, r.answer ? (r.answer.approved ? 'approved' : 'answered') : r.status),
+        ` ${r.question}`,
+        r.coordinates
+          ? h('span', { class: 'muted' }, ` · ${t('rfi.form.coordinates')}: ${r.coordinates.latitude}, ${r.coordinates.longitude}`)
+          : null,
+      ));
+    }
+  };
+
+  if (can('rfi.create')) {
+    const question = h('textarea', { id: 'rfi-question', rows: '3', required: true });
+    const latitude = h('input', {
+      id: 'rfi-latitude', type: 'number', step: 'any', min: '-90', max: '90',
+      placeholder: 'e.g. 30.7555',
+      'aria-describedby': 'rfi-coordinate-hint',
+    });
+    const longitude = h('input', {
+      id: 'rfi-longitude', type: 'number', step: 'any', min: '-180', max: '180',
+      placeholder: 'e.g. 20.2263',
+      'aria-describedby': 'rfi-coordinate-hint',
+    });
+    const priority = h('select', { id: 'rfi-priority' },
+      h('option', { value: 'routine' }, t('rfi.priority.routine')),
+      h('option', { value: 'priority' }, t('rfi.priority.priority')),
+      h('option', { value: 'urgent' }, t('rfi.priority.urgent')),
+    );
+    const submit = h('button', { type: 'submit' }, t('rfi.form.raise'));
+    const feedback = h('div', { 'aria-live': 'polite' });
+    panel.append(h('form', {
+      class: 'rfi-form',
+      onsubmit: async (event) => {
+        event.preventDefault();
+        const hasLatitude = latitude.value !== '';
+        const hasLongitude = longitude.value !== '';
+        if (hasLatitude !== hasLongitude) {
+          feedback.className = 'error';
+          feedback.textContent = t('rfi.form.coordinatePairRequired');
+          (hasLatitude ? longitude : latitude).focus();
+          return;
+        }
+        submit.disabled = true;
+        clear(feedback);
+        try {
+          const body = { question: question.value.trim(), priority: priority.value };
+          if (hasLatitude && hasLongitude) {
+            body.coordinates = { latitude: Number(latitude.value), longitude: Number(longitude.value) };
+          }
+          const created = await api('/rfis', {
+            method: 'POST',
+            body,
+          });
+          rfis.unshift(created);
+          renderRfis();
+          question.value = '';
+          latitude.value = '';
+          longitude.value = '';
+          feedback.className = 'ok';
+          feedback.textContent = t('rfi.form.created');
+        } catch (err) {
+          feedback.className = '';
+          feedback.append(problemPanel(err));
+        } finally {
+          submit.disabled = false;
+        }
+      },
+    },
+    h('div', { class: 'rfi-form-fields' },
+      h('div', {}, h('label', { for: 'rfi-question' }, t('rfi.form.question')), question),
+      h('div', {}, h('label', { for: 'rfi-priority' }, t('rfi.form.priority')), priority),
+      h('div', { class: 'rfi-coordinate-fields' },
+        h('div', {}, h('label', { for: 'rfi-latitude' }, t('rfi.form.latitude')), latitude),
+        h('div', {}, h('label', { for: 'rfi-longitude' }, t('rfi.form.longitude')), longitude),
+      ),
+    ),
+    h('p', { id: 'rfi-coordinate-hint', class: 'muted rfi-form-hint' }, t('rfi.form.coordinatesHint')),
+    submit,
+    feedback,
     ));
   }
+
+  renderRfis();
   panel.append(ul);
   main.append(panel);
 }

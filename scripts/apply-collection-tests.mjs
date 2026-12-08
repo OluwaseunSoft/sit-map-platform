@@ -217,6 +217,7 @@ const BODIES = {
   },
   [requestFile('RFI', 'Raise a Request For Information')]: {
     question: 'What is the current disposition of unidentified vehicles near the eastern checkpoint?',
+    coordinates: { latitude: 30.7555, longitude: 20.2263 },
     priority: 'priority',
   },
   [requestFile('RFI', 'evidence-linked answer')]: {
@@ -1017,6 +1018,10 @@ scripts:
       pm.test('a new RFI is open and has no answer', () => {
         pm.expect(body.status).to.eql('open');
         pm.expect(body.answer).to.eql(undefined);
+      });
+
+      pm.test('the RFI retains the supplied coordinates', () => {
+        pm.expect(body.coordinates).to.eql({ latitude: 30.7555, longitude: 20.2263 });
       });
 
       if (body.id) {

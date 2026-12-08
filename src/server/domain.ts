@@ -590,6 +590,7 @@ export type RfiPriority = 'routine' | 'priority' | 'urgent';
 
 export interface RfiCreate {
   question: string;
+  coordinates?: Position;
   priority?: RfiPriority;
   due_date?: string;
   requested_for?: string;
@@ -624,6 +625,7 @@ export interface RfiAnswer {
 export interface Rfi {
   id: string;
   question: string;
+  coordinates?: Position;
   priority: RfiPriority;
   status: RfiStatus;
   due_date?: string;
@@ -737,6 +739,7 @@ export interface SettingsUpdate {
 
 export type OverlayObjectKind = 'polygon' | 'text' | 'symbol';
 
+/** Geographic coordinate pair in decimal degrees. */
 export interface Position {
   latitude: number;
   longitude: number;
