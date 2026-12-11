@@ -48,6 +48,9 @@ test('an administrator lists principals and roles with no credential material', 
   assert.equal(roles.status, 200);
   const roleList = await roles.json();
   assert.ok(roleList.some((r: { name: string }) => r.name === 'administrator'));
+  const operatorRole = roleList.find((r: { name: string; permissions: string[] }) => r.name === 'operator');
+  assert.ok(operatorRole?.permissions.includes('rfi.create'));
+  assert.ok(operatorRole?.permissions.includes('rfi.read'));
 });
 
 test('an operator without access.read is denied the access surface', async () => {

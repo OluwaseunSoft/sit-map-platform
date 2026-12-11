@@ -4,7 +4,8 @@
 
 services:
   keycloak-db:
-    image: postgres:17.4-alpine
+    image: postgres:17.12-alpine
+    cap_drop: [NET_RAW]
     restart: unless-stopped
     environment:
       POSTGRES_DB: keycloak
@@ -20,7 +21,8 @@ services:
     networks: [private]
 
   keycloak:
-    image: quay.io/keycloak/keycloak:26.1.4
+    image: quay.io/keycloak/keycloak:26.8.2
+    cap_drop: [NET_RAW]
     command: ['start', '--import-realm', '--http-enabled=true']
     restart: unless-stopped
     depends_on:
@@ -34,6 +36,7 @@ services:
       KC_DB_PASSWORD: '${KEYCLOAK_DB_PASSWORD:?Set a unique KEYCLOAK_DB_PASSWORD in .env}'
       KC_HTTP_ENABLED: 'true'
       KC_PROXY_HEADERS: xforwarded
+      KC_PROXY_TRUSTED_ADDRESSES: '${SITMAP_PROXY_IP:-172.30.81.2}'
       KC_HOSTNAME: 'https://${SITMAP_OIDC_HOSTNAME:?Set SITMAP_OIDC_HOSTNAME in .env}'
       KC_BOOTSTRAP_ADMIN_USERNAME: '${KEYCLOAK_ADMIN_USERNAME:-admin}'
       KC_BOOTSTRAP_ADMIN_PASSWORD: '${KEYCLOAK_ADMIN_PASSWORD:?Set a unique KEYCLOAK_ADMIN_PASSWORD in .env}'
@@ -46,6 +49,9 @@ services:
   sitmap-api:
     build: .
     image: sitmap-core-api:local
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    read_only: true
     restart: unless-stopped
     depends_on:
       - keycloak
@@ -63,6 +69,7 @@ services:
       SITMAP_OIDC_AUDIENCE: sitmap-api
       SITMAP_OIDC_CLIENT_ID: sitmap-dashboard
       SITMAP_REQUIRE_HTTPS: 'true'
+      SITMAP_TRUSTED_PROXY_IP: '${SITMAP_PROXY_IP:-172.30.81.2}'
       SITMAP_MAP_TILES_URL: '${SITMAP_MAP_TILES_URL:-}'
       SITMAP_AI_FAST_BASE_URL: '${SITMAP_AI_FAST_BASE_URL:-}'
       SITMAP_AI_FAST_MODEL: '${SITMAP_AI_FAST_MODEL:-}'
@@ -76,7 +83,8 @@ services:
     networks: [private]
 
   https-proxy:
-    image: caddy:2.9.1-alpine
+    image: caddy:2.11.9-alpine
+    cap_drop: [NET_RAW]
     restart: unless-stopped
     depends_on:
       - sitmap-api
@@ -91,7 +99,9 @@ services:
       - ./deploy/certs:/etc/caddy/certs:ro
       - caddy-data:/data
       - caddy-config:/config
-    networks: [private]
+    networks:
+      private:
+        ipv4_address: '${SITMAP_PROXY_IP:-172.30.81.2}'
 
 volumes:
   keycloak-data:
@@ -101,3 +111,6 @@ volumes:
 networks:
   private:
     driver: bridge
+    ipam:
+      config:
+        - subnet: '${SITMAP_PRIVATE_SUBNET:-172.30.81.0/24}'

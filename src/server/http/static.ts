@@ -1,5 +1,5 @@
-import { readFile, stat } from 'node:fs/promises';
-import { extname, join, normalize, resolve, sep } from 'node:path';
+import { readFile, realpath, stat } from 'node:fs/promises';
+import { extname, join, resolve, sep } from 'node:path';
 import type { ServerResponse } from 'node:http';
 
 /**
@@ -35,33 +35,31 @@ export interface StaticResult {
  * traversal is handled as a 404 (never a 403 that would confirm a file exists).
  */
 export async function serveStatic(webRoot: string, relPath: string, res: ServerResponse): Promise<StaticResult> {
-  const root = resolve(webRoot);
-  // Normalise, then confirm the resolved path is inside the root. `normalize`
-  // collapses `..`; the prefix check is the actual guard.
-  const target = resolve(join(root, normalize(relPath)));
-  if (target !== root && !target.startsWith(root + sep)) {
-    return { handled: false };
-  }
-
-  let full = target;
-  try {
-    const info = await stat(full);
-    if (info.isDirectory()) full = join(full, 'index.html');
-  } catch {
-    return { handled: false };
-  }
-
+  let full: string;
   let body: Buffer;
   try {
+    const root = await realpath(webRoot);
+    const target = resolve(root, relPath);
+    if (target !== root && !target.startsWith(root + sep)) return { handled: false };
+    full = await realpath(target);
+    if (full !== root && !full.startsWith(root + sep)) return { handled: false };
+    const info = await stat(full);
+    if (info.isDirectory()) full = await realpath(join(full, 'index.html'));
+    if (!full.startsWith(root + sep) || !(await stat(full)).isFile()) return { handled: false };
     body = await readFile(full);
   } catch {
     return { handled: false };
   }
 
   const type = MIME[extname(full).toLowerCase()] ?? 'application/octet-stream';
+  // Leaflet positions layers with inline styles. Scripts and API calls are same-origin.
+  const csp = "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; "
+    + "img-src 'self' data: https: http://127.0.0.1:* http://localhost:*; connect-src 'self'; "
+    + "base-uri 'none'; frame-ancestors 'none'; form-action 'self'";
   res.writeHead(200, {
     'Content-Type': type,
     'Content-Length': body.byteLength,
+    'Content-Security-Policy': csp,
     // The SPA is served from the same origin as the API; no CORS needed. A
     // no-store cache keeps a local demo from serving a stale bundle after an edit.
     'Cache-Control': 'no-store',

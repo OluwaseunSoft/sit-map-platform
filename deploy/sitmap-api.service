@@ -7,6 +7,7 @@
 # Configure the OIDC issuer, audience, client and HTTPS requirement in
 # /etc/sitmap/api.env (see .env.example). Put this service behind a trusted TLS
 # reverse proxy and firewall the API listener from direct client access.
+# Set SITMAP_TRUSTED_PROXY_IP to that proxy's source IP in api.env.
 
 [Unit]
 Description=SitMap Core API

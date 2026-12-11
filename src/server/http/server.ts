@@ -1,4 +1,5 @@
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
+import { isIP } from 'node:net';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import type { ProblemCode, ProblemDetail } from '../domain.ts';
@@ -13,6 +14,7 @@ import {
   getOidcJwksUrl,
   registerAccount,
   resolveToken,
+  revokeSession,
 } from '../contexts/auth.ts';
 import {
   createReport,
@@ -95,10 +97,9 @@ import { auditStore } from '../store/auditStore.ts';
 
 const WEB_ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..', 'web');
 
-function forwardedHttps(req: IncomingMessage): boolean {
-  const forwardedProto = req.headers['x-forwarded-proto'];
-  return typeof forwardedProto === 'string' && forwardedProto.trim().toLowerCase() === 'https';
-}
+const AUTH_WRITES = new Set(['/auth/session', '/auth/register', '/auth/oidc/session']);
+const AUTH_WINDOW_MS = 60_000;
+const MAX_AUTH_CLIENTS = 10_000;
 
 /**
  * Required local dependencies, derived from the same environment seam every
@@ -119,9 +120,11 @@ async function dependencyStatus(): Promise<Array<{ name: string; status: 'ok' | 
       try {
         const res = await fetch(url, {
           method: 'GET',
+          redirect: 'error',
           ...(apiKey ? { headers: { Authorization: `Bearer ${apiKey}` } } : {}),
           signal: controller.signal,
         });
+        await res.body?.cancel();
         return res.ok ? 'ok' : 'unavailable';
       } finally {
         clearTimeout(timer);
@@ -174,9 +177,17 @@ function sendProblem(res: ServerResponse, problem: ProblemDetail, headers: Recor
   sendJson(res, problem.status, problem, headers);
 }
 
-async function readJsonBody(req: IncomingMessage): Promise<unknown> {
+async function readJsonBody(req: IncomingMessage, limit = 8 * 1024 * 1024): Promise<unknown> {
   const chunks: Buffer[] = [];
-  for await (const chunk of req) chunks.push(chunk as Buffer);
+  const tooLarge = () => new ApiError(413, 'payload_too_large', 'Payload too large');
+  if (Number(req.headers['content-length']) > limit) throw tooLarge();
+  let size = 0;
+  // Keep the connection available long enough to send the 413 response.
+  for await (const chunk of req.iterator({ destroyOnReturn: false })) {
+    size += chunk.length;
+    if (size > limit) throw tooLarge();
+    chunks.push(chunk);
+  }
   if (chunks.length === 0) return undefined;
   const raw = Buffer.concat(chunks).toString('utf8');
   if (raw.trim() === '') return undefined;
@@ -231,13 +242,32 @@ const REPORT_ID_RE = /^\/reports\/(rep_[0-9a-f]{24})$/;
 
 export function createApp() {
   const startedAt = Date.now();
-  return createServer(async (req, res) => {
-    const url = new URL(req.url ?? '/', 'http://localhost');
-    const path = url.pathname.replace(/^\/api\/v1/, '') || '/';
+  const trustedProxy = process.env.SITMAP_TRUSTED_PROXY_IP?.trim().replace(/^::ffff:/, '');
+  if (trustedProxy && !isIP(trustedProxy)) throw new Error('SITMAP_TRUSTED_PROXY_IP must be an IP address.');
+  const authAttempts = new Map<string, number>();
+  let authWindowEnds = 0;
+  let health: { expiresAt: number; result: ReturnType<typeof dependencyStatus> } | undefined;
+  return createServer({ headersTimeout: 10_000, requestTimeout: 30_000 }, async (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('X-Frame-Options', 'DENY');
+    res.setHeader('Referrer-Policy', 'no-referrer');
+    let url: URL;
+    try {
+      url = new URL(req.url ?? '/', 'http://localhost');
+    } catch {
+      sendProblem(res, new ApiError(400, 'validation_error', 'Invalid request target').toProblem());
+      return;
+    }
+    const path = url.pathname.replace(/^\/api\/v1(?=\/|$)/, '') || '/';
     const method = req.method ?? 'GET';
     const production = process.env.NODE_ENV?.trim().toLowerCase() === 'production';
     const httpsRequired = production || process.env.SITMAP_REQUIRE_HTTPS?.trim().toLowerCase() === 'true';
-    if (httpsRequired && !forwardedHttps(req)) {
+    const peer = req.socket.remoteAddress?.replace(/^::ffff:/, '');
+    const fromProxy = peer !== undefined && peer === trustedProxy;
+    const localHealth = method === 'GET' && url.pathname === '/api/v1/health'
+      && (peer === '127.0.0.1' || peer === '::1');
+    if (httpsRequired && !localHealth && !(fromProxy && req.headers['x-forwarded-proto'] === 'https')) {
       sendJson(res, 400, {
         type: 'https://sitmap.local/problems/https-required',
         title: 'HTTPS required',
@@ -253,7 +283,10 @@ export function createApp() {
     try {
       // ---- Health (unauthenticated) ----
       if (method === 'GET' && path === '/health') {
-        const dependencies = await dependencyStatus();
+        if (!health || health.expiresAt <= Date.now()) {
+          health = { expiresAt: Date.now() + 5000, result: dependencyStatus() };
+        }
+        const dependencies = await health.result;
         const degraded = dependencies.some((d) => d.status === 'unavailable');
         sendJson(res, degraded ? 503 : 200, {
           status: degraded ? 'degraded' : 'ok',
@@ -275,19 +308,38 @@ export function createApp() {
       }
 
       // ---- Auth (unauthenticated) ----
+      if (method === 'POST' && AUTH_WRITES.has(path)) {
+        const now = Date.now();
+        if (now >= authWindowEnds) {
+          authAttempts.clear();
+          authWindowEnds = now + AUTH_WINDOW_MS;
+        }
+        const forwarded = req.headers['x-forwarded-for'];
+        const client = fromProxy && typeof forwarded === 'string' && isIP(forwarded) ? forwarded : peer ?? '';
+        const attempts = authAttempts.get(client) ?? 0;
+        if (attempts >= 60 || (attempts === 0 && authAttempts.size >= MAX_AUTH_CLIENTS)) {
+          sendProblem(res, new ApiError(429, 'rate_limited', 'Too many authentication requests').toProblem(), {
+            'Retry-After': String(Math.ceil((authWindowEnds - now) / 1000)),
+            Connection: 'close',
+          });
+          return;
+        }
+        authAttempts.set(client, attempts + 1);
+      }
+
       if (method === 'GET' && path === '/auth/oidc/config') {
         sendJson(res, 200, getOidcConfig());
         return;
       }
 
       if (method === 'POST' && path === '/auth/oidc/session') {
-        const session = await exchangeOidcSession(await readJsonBody(req));
+        const session = await exchangeOidcSession(await readJsonBody(req, 64 * 1024));
         sendJson(res, 200, session);
         return;
       }
 
       if (method === 'POST' && path === '/auth/register') {
-        const account = registerAccount(await readJsonBody(req));
+        const account = await registerAccount(await readJsonBody(req, 64 * 1024));
         audit(account.id, 'account.registration', account.id, 'Self-service viewer account registered.');
         sendJson(res, 201, account, {
           Location: `/api/v1/access/principals/${account.id}`,
@@ -297,8 +349,14 @@ export function createApp() {
       }
 
       if (method === 'POST' && path === '/auth/session') {
-        const session = createSession(await readJsonBody(req));
+        const session = await createSession(await readJsonBody(req, 64 * 1024));
         sendJson(res, 200, session);
+        return;
+      }
+
+      if (method === 'DELETE' && path === '/auth/session') {
+        revokeSession(bearer(req));
+        res.writeHead(204).end();
         return;
       }
 
@@ -804,16 +862,16 @@ export function createApp() {
         if (actor && denialCodes.includes(err.code)) {
           auditDenial(actor, `${method} ${path}`, path, err.code, err.message);
         }
-        sendProblem(res, err.toProblem(), err.code === 'validation_error' ? {} : {});
+        sendProblem(res, err.toProblem(), err.status === 413 ? { Connection: 'close' } : {});
         return;
       }
-      const detail = err instanceof Error ? err.message : 'Unexpected error.';
+      if (res.destroyed || req.destroyed) return;
       sendProblem(res, {
         type: 'https://sitmap.local/problems/internal-error',
         title: 'Internal error',
         status: 500,
         code: 'internal_error',
-        detail,
+        detail: 'An unexpected server error occurred.',
       });
     }
   });

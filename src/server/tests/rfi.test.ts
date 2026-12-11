@@ -69,6 +69,39 @@ test('an RFI is raised in open status and audited', async () => {
   assert.equal(rfi.answer, undefined);
 });
 
+test('an RFI preserves an optional coordinate pair', async () => {
+  const token = await login('usr_operator_dev');
+  const coordinates = { latitude: 30.7555, longitude: 20.2263 };
+  const res = await fetch(`${base}/rfis`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+    body: JSON.stringify({ question: 'What is happening at this location?', coordinates }),
+  });
+  assert.equal(res.status, 201);
+  assert.deepEqual((await res.json()).coordinates, coordinates);
+});
+
+test('RFI coordinates must be complete and within geographic bounds', async () => {
+  const token = await login('usr_operator_dev');
+  const invalidCoordinates = [
+    { coordinates: { latitude: 30 } },
+    { coordinates: { latitude: 91, longitude: 20 } },
+    { coordinates: { latitude: 30, longitude: 181 } },
+  ];
+
+  for (const fields of invalidCoordinates) {
+    const res = await fetch(`${base}/rfis`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+      body: JSON.stringify({ question: 'What is happening here?', ...fields }),
+    });
+    assert.equal(res.status, 422);
+    const problem = await res.json();
+    assert.equal(problem.code, 'validation_error');
+    assert.ok(problem.errors.some((error: { field: string }) => error.field.startsWith('coordinates')));
+  }
+});
+
 test('an RFI without a question is rejected', async () => {
   const token = await login('usr_operator_dev');
   const res = await fetch(`${base}/rfis`, {

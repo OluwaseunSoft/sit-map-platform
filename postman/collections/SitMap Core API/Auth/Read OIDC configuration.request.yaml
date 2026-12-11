@@ -16,6 +16,7 @@ scripts:
 
       const body = pm.response.json();
       pm.environment.set('oidcEnabled', String(body.enabled));
+      pm.environment.set('oidcMode', body.mode);
       pm.test('configuration reports mode and enabled state', () => {
         pm.expect(body.mode).to.be.oneOf(['development', 'oidc']);
         pm.expect(body.enabled).to.be.a('boolean');

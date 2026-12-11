@@ -1,7 +1,10 @@
 {$SITMAP_APP_HOSTNAME} {
 	tls /etc/caddy/certs/fullchain.pem /etc/caddy/certs/privkey.pem
 	header Strict-Transport-Security "max-age=31536000"
-	reverse_proxy sitmap-api:8081
+	reverse_proxy sitmap-api:8081 {
+		header_up X-Forwarded-Proto https
+		header_up X-Forwarded-For {http.request.remote.host}
+	}
 }
 
 {$SITMAP_OIDC_HOSTNAME} {

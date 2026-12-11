@@ -136,7 +136,9 @@ export type ProblemCode =
   | 'stage_not_retryable'
   | 'stage_failed'
   | 'validation_error'
-  | 'internal_error';
+  | 'internal_error'
+  | 'payload_too_large'
+  | 'rate_limited';
 
 export interface ProblemDetail {
   type: string;
@@ -590,6 +592,7 @@ export type RfiPriority = 'routine' | 'priority' | 'urgent';
 
 export interface RfiCreate {
   question: string;
+  coordinates?: Position;
   priority?: RfiPriority;
   due_date?: string;
   requested_for?: string;
@@ -624,6 +627,7 @@ export interface RfiAnswer {
 export interface Rfi {
   id: string;
   question: string;
+  coordinates?: Position;
   priority: RfiPriority;
   status: RfiStatus;
   due_date?: string;
@@ -737,6 +741,7 @@ export interface SettingsUpdate {
 
 export type OverlayObjectKind = 'polygon' | 'text' | 'symbol';
 
+/** Geographic coordinate pair in decimal degrees. */
 export interface Position {
   latitude: number;
   longitude: number;

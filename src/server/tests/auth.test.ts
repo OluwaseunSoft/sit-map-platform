@@ -9,7 +9,11 @@ let base: string;
 let server: ReturnType<typeof createApp>;
 
 before(async () => {
+  const previous = process.env.SITMAP_TRUSTED_PROXY_IP;
+  process.env.SITMAP_TRUSTED_PROXY_IP = '127.0.0.1';
   server = createApp();
+  if (previous === undefined) delete process.env.SITMAP_TRUSTED_PROXY_IP;
+  else process.env.SITMAP_TRUSTED_PROXY_IP = previous;
   await new Promise<void>((resolve) => server.listen(0, resolve));
   const { port } = server.address() as AddressInfo;
   base = `http://127.0.0.1:${port}/api/v1`;
@@ -23,6 +27,8 @@ test('dedicated sign-in and registration pages are served', async () => {
   const login = await fetch(`${base.replace('/api/v1', '')}/login`);
   const registration = await fetch(`${base.replace('/api/v1', '')}/register`);
   assert.equal(login.status, 200);
+  assert.equal(login.headers.get('cache-control'), 'no-store');
+  assert.match(login.headers.get('content-security-policy') ?? '', /script-src 'self'/);
   assert.match(await login.text(), /id="login-form"/);
   assert.equal(registration.status, 200);
   assert.match(await registration.text(), /id="register-form"/);
@@ -104,6 +110,11 @@ test('HTTPS enforcement rejects untrusted or missing forwarded-proto headers', a
     });
     assert.equal(accepted.status, 200);
 
+    const untrustedPeer = await fetch(`${base.replace('127.0.0.1', '[::1]')}/auth/oidc/config`, {
+      headers: { 'x-forwarded-proto': 'https' },
+    });
+    assert.equal(untrustedPeer.status, 400);
+
     const chainedHeader = await fetch(`${base}/auth/oidc/config`, {
       headers: { 'x-forwarded-proto': 'https,http' },
     });
@@ -112,6 +123,49 @@ test('HTTPS enforcement rejects untrusted or missing forwarded-proto headers', a
     if (previous === undefined) delete process.env.SITMAP_REQUIRE_HTTPS;
     else process.env.SITMAP_REQUIRE_HTTPS = previous;
   }
+});
+
+test('oversized authentication JSON is rejected for fixed-length and streamed bodies', async () => {
+  const body = JSON.stringify({ padding: 'a'.repeat(64 * 1024) });
+  const stream = new ReadableStream({
+    start(controller) {
+      controller.enqueue(new TextEncoder().encode(body));
+      controller.close();
+    },
+  });
+  for (const requestBody of [body, stream]) {
+    const response = await fetch(`${base}/auth/session`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: requestBody,
+      duplex: 'half',
+    } as RequestInit);
+    assert.equal(response.status, 413);
+    assert.equal(response.headers.get('cache-control'), 'no-store');
+    assert.equal((await response.json()).code, 'payload_too_large');
+  }
+});
+
+test('authentication writes share a per-client limit and send Retry-After', async () => {
+  const proxyHeaders = (address: string) => ({
+    'X-Forwarded-For': address,
+    'Content-Type': 'application/json',
+  });
+  const headers = proxyHeaders('192.0.2.10');
+  for (let attempt = 0; attempt < 60; attempt += 1) {
+    const response = await fetch(`${base}/auth/session`, { method: 'POST', headers, body: '{}' });
+    assert.equal(response.status, 422);
+    await response.arrayBuffer();
+  }
+  const limited = await fetch(`${base}/auth/register`, { method: 'POST', headers, body: '{}' });
+  assert.equal(limited.status, 429);
+  assert.ok(Number(limited.headers.get('retry-after')) > 0);
+  assert.equal((await limited.json()).code, 'rate_limited');
+
+  const differentClient = await fetch(`${base}/auth/session`, {
+    method: 'POST', headers: proxyHeaders('192.0.2.11'), body: '{}',
+  });
+  assert.equal(differentClient.status, 422);
 });
 
 test('registration creates a hashed-password viewer account that can sign in', async () => {
@@ -222,4 +276,19 @@ test('registration rejects invalid usernames, short passwords, and missing field
   assert.ok(problem.errors.some((error: { field: string }) => error.field === 'username'));
   assert.ok(problem.errors.some((error: { field: string }) => error.field === 'display_name'));
   assert.ok(problem.errors.some((error: { field: string }) => error.field === 'password'));
+});
+
+test('sign-out revokes the presented session and can be repeated', async () => {
+  const login = await fetch(`${base}/auth/session`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ username: 'usr_viewer_dev', password: 'dev-password' }),
+  });
+  assert.equal(login.status, 200);
+  const { token } = await login.json();
+  const headers = { Authorization: `Bearer ${token}` };
+  assert.equal((await fetch(`${base}/auth/session/me`, { headers })).status, 200);
+  assert.equal((await fetch(`${base}/auth/session`, { method: 'DELETE', headers })).status, 204);
+  assert.equal((await fetch(`${base}/auth/session/me`, { headers })).status, 401);
+  assert.equal((await fetch(`${base}/auth/session`, { method: 'DELETE', headers })).status, 204);
 });
