@@ -99,6 +99,13 @@ Keycloak HTTP ports are private to the Compose network; only HTTPS port 443 is
 published. Production mode requires OIDC and HTTPS, and local password accounts
 are disabled.
 
+Compose assigns Caddy a fixed private IP for the API's proxy trust check.
+If its subnet overlaps your network, set both `SITMAP_PRIVATE_SUBNET` and
+`SITMAP_PROXY_IP` in `.env`. For standalone deployments, set
+`SITMAP_TRUSTED_PROXY_IP` to the exact source IP of the TLS proxy and configure
+the proxy to overwrite `X-Forwarded-Proto` and `X-Forwarded-For` with the
+verified scheme and direct client address.
+
 1. Copy `.env.example` to `.env`; set both blank password values to independent
    secrets. Compose refuses to start while either value is blank.
 2. Set `SITMAP_APP_HOSTNAME` and `SITMAP_OIDC_HOSTNAME` to names resolvable by
@@ -114,9 +121,11 @@ are disabled.
    definitions; clearance and layer scope remain SitMap-managed.
 
 The realm import is only applied when Keycloak first creates the realm; later
-changes belong in Keycloak administration. Back up the `keycloak-data` volume
-alongside the TLS/configuration inventory and include restoration in the G6
-drill. The internal JWKS/token URLs use the private Compose network; the issuer
+changes belong in Keycloak administration. For an existing realm, enable
+brute-force detection there. Before upgrading Keycloak, back up the
+`keycloak-data` volume and follow the upstream migration guide. Include
+restoration in the G6 drill alongside the TLS/configuration inventory.
+The internal JWKS/token URLs use the private Compose network; the issuer
 and browser authorization URL remain HTTPS. This profile is a deployable
 starting configuration, not evidence that the owner's certificates, role
 assignments, backup or offline-login drill have been ratified.

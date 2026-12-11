@@ -1,0 +1,13 @@
+*
+!Dockerfile
+!package.json
+!package-lock.json
+!src/
+!src/server/
+!src/server/**
+src/server/tests/
+!web/
+!web/**
+!postman/
+!postman/specs/
+!postman/specs/**

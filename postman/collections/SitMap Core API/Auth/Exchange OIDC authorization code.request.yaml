@@ -21,7 +21,9 @@ scripts:
     code: |-
       const body = pm.response.json();
       pm.test('OIDC code exchange follows configured mode and supplied code', () => {
-        if (!pm.environment.get('oidcCode')) {
+        if (pm.environment.get('oidcMode') === 'development') {
+          pm.response.to.have.status(401);
+        } else if (!pm.environment.get('oidcCode')) {
           pm.response.to.have.status(422);
         } else {
           pm.response.to.have.status(pm.environment.get('oidcEnabled') === 'true' ? 200 : 503);

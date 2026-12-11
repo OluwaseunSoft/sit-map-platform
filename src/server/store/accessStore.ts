@@ -1,5 +1,8 @@
 import type { AccessContext, Classification, PrincipalView, Role } from '../domain.ts';
-import { randomBytes, scryptSync, timingSafeEqual } from 'node:crypto';
+import { randomBytes, scrypt, timingSafeEqual } from 'node:crypto';
+import { promisify } from 'node:util';
+
+const hashPassword = promisify(scrypt);
 
 /**
  * Access administration store (WS-03).
@@ -22,6 +25,8 @@ export interface StoredPrincipal {
   display_name: string;
   roles: string[];
   external_id?: string;
+  local_roles?: boolean;
+  local_permissions?: boolean;
   active: boolean;
   /** Plaintext is retained only for seeded development principals and admin-created dev accounts. */
   password?: string;
@@ -114,6 +119,7 @@ export const KNOWN_CLEARANCES: Classification[] = ['PUBLIC', 'INTERNAL', 'CONFID
 
 export class AccessStore {
   private readonly principals = new Map<string, StoredPrincipal>();
+  private readonly oidcPrincipals = new Map<string, string>();
   private readonly roles = new Map<string, Role>();
 
   constructor() {
@@ -163,10 +169,8 @@ export class AccessStore {
   }
 
   findByExternalId(externalId: string): StoredPrincipal | undefined {
-    for (const principal of this.principals.values()) {
-      if (principal.external_id === externalId) return structuredClone(principal);
-    }
-    return undefined;
+    const id = this.oidcPrincipals.get(externalId);
+    return id ? this.get(id) : undefined;
   }
 
   /** Register an identity-provider subject after authentication. SitMap owns its access context. */
@@ -176,16 +180,16 @@ export class AccessStore {
     display_name: string;
     roles: string[];
   }): StoredPrincipal {
-    const existing = this.findByExternalId(input.external_id);
+    const existingId = this.oidcPrincipals.get(input.external_id);
+    const current = existingId ? this.principals.get(existingId) : undefined;
     const mappedRoles = input.roles.filter((role) => this.roles.has(role));
-    const roles = mappedRoles.length > 0 ? [...new Set(mappedRoles)] : ['viewer'];
+    const roles = current?.local_roles ? current.roles
+      : mappedRoles.length > 0 ? [...new Set(mappedRoles)] : ['viewer'];
     const permissions = [...new Set(roles.flatMap((role) => this.roles.get(role)?.permissions ?? []))];
-    if (existing) {
-      const current = this.principals.get(existing.id);
-      if (!current) throw new Error('OIDC principal index is inconsistent.');
+    if (current) {
       current.display_name = input.display_name;
       current.roles = roles;
-      current.access.permissions = permissions;
+      if (!current.local_permissions) current.access.permissions = permissions;
       return structuredClone(current);
     }
 
@@ -203,6 +207,7 @@ export class AccessStore {
       },
     };
     this.principals.set(stored.id, stored);
+    this.oidcPrincipals.set(input.external_id, stored.id);
     return structuredClone(stored);
   }
 
@@ -245,6 +250,13 @@ export class AccessStore {
     if (patch.roles !== undefined) p.roles = patch.roles;
     if (patch.active !== undefined) p.active = patch.active;
     if (patch.access) p.access = { ...p.access, ...patch.access };
+    if (p.external_id) {
+      if (patch.roles !== undefined) p.local_roles = true;
+      if (patch.access?.permissions !== undefined) p.local_permissions = true;
+      else if (patch.roles !== undefined && !p.local_permissions) {
+        p.access.permissions = [...new Set(p.roles.flatMap((role) => this.roles.get(role)?.permissions ?? []))];
+      }
+    }
     const view = this.list().find((v) => v.id === id);
     return view;
   }
@@ -278,11 +290,12 @@ export class AccessStore {
   }
 
   /** Create a least-privilege self-service account with a one-way password hash. */
-  register(input: { username: string; display_name: string; password: string }): PrincipalView | undefined {
+  async register(input: { username: string; display_name: string; password: string }): Promise<PrincipalView | undefined> {
     const id = `usr_${input.username}`;
     if (this.principals.has(id)) return undefined;
     const password_salt = randomBytes(16).toString('hex');
-    const password_hash = scryptSync(input.password, password_salt, 64).toString('hex');
+    const password_hash = ((await hashPassword(input.password, password_salt, 64)) as Buffer).toString('hex');
+    if (this.principals.has(id)) return undefined;
     const viewer = this.roles.get('viewer');
     if (!viewer) throw new Error('The required viewer role is not configured.');
 
@@ -304,9 +317,9 @@ export class AccessStore {
     return this.list().find((p) => p.id === id);
   }
 
-  verifyPassword(principal: StoredPrincipal, password: string): boolean {
+  async verifyPassword(principal: StoredPrincipal, password: string): Promise<boolean> {
     if (principal.password_hash && principal.password_salt) {
-      const actual = scryptSync(password, principal.password_salt, 64);
+      const actual = (await hashPassword(password, principal.password_salt, 64)) as Buffer;
       const expected = Buffer.from(principal.password_hash, 'hex');
       return actual.length === expected.length && timingSafeEqual(actual, expected);
     }
@@ -321,6 +334,7 @@ export class AccessStore {
   /** Reset to the seeded defaults (test isolation). */
   reset(): void {
     this.principals.clear();
+    this.oidcPrincipals.clear();
     this.roles.clear();
     this.seedDefaults();
   }

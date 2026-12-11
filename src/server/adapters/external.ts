@@ -77,6 +77,33 @@ export function configuredAiModel(role: AiModelRole): string | null {
   return model || null;
 }
 
+export async function readResponseJson(response: Response, limit: number): Promise<unknown> {
+  if (!response.body) throw new Error('Missing response body.');
+  if (Number(response.headers.get('content-length')) > limit) {
+    await response.body.cancel();
+    throw new Error('Response is too large.');
+  }
+
+  const reader = response.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      size += value.byteLength;
+      if (size > limit) {
+        await reader.cancel();
+        throw new Error('Response is too large.');
+      }
+      chunks.push(value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  return JSON.parse(Buffer.concat(chunks, size).toString('utf8'));
+}
+
 /**
  * POST JSON to a configured service. A network failure or non-2xx response is a
  * `503 not_configured` — the platform denies rather than pretending, so a
@@ -92,24 +119,25 @@ export async function postJson<T>(
   try {
     res = await fetch(`${cfg.url}${path}`, {
       method: 'POST',
+      redirect: 'error',
+      signal: AbortSignal.timeout(60_000),
       headers: {
         'Content-Type': 'application/json',
         ...(cfg.apiKey ? { Authorization: `Bearer ${cfg.apiKey}` } : {}),
       },
       body: JSON.stringify(body),
     });
-  } catch (err) {
-    throw notConfigured(
-      `The configured ${what} service is unreachable: ${err instanceof Error ? err.message : 'network error'}.`,
-    );
+  } catch {
+    throw notConfigured(`The configured ${what} service is unreachable.`);
   }
   if (!res.ok) {
+    await res.body?.cancel();
     throw notConfigured(`The configured ${what} service returned HTTP ${res.status}.`);
   }
   try {
-    return (await res.json()) as T;
+    return (await readResponseJson(res, 16 * 1024 * 1024)) as T;
   } catch {
-    throw notConfigured(`The configured ${what} service returned a non-JSON body.`);
+    throw notConfigured(`The configured ${what} service returned an invalid or oversized JSON response.`);
   }
 }
 

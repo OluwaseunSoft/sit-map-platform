@@ -60,9 +60,10 @@ class ApiProblem extends Error {
   }
 }
 
-async function api(path, { method = 'GET', body } = {}) {
+async function api(path, { method = 'GET', body, signal } = {}) {
   const res = await fetch(`${API}${path}`, {
     method,
+    signal,
     headers: {
       ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}),
       ...(state.token ? { Authorization: `Bearer ${state.token}` } : {}),
@@ -928,9 +929,11 @@ async function signIn(username, password) {
 }
 
 async function signOut() {
+  const revocation = api('/auth/session', { method: 'DELETE', signal: AbortSignal.timeout(3000) });
   state.token = null;
   state.session = null;
   sessionStorage.removeItem('sitmap.token');
+  await revocation.catch(() => {});
   showLogin();
 }
 

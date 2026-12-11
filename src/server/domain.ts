@@ -136,7 +136,9 @@ export type ProblemCode =
   | 'stage_not_retryable'
   | 'stage_failed'
   | 'validation_error'
-  | 'internal_error';
+  | 'internal_error'
+  | 'payload_too_large'
+  | 'rate_limited';
 
 export interface ProblemDetail {
   type: string;

@@ -333,6 +333,39 @@ const BODIES = {
 
 const TESTS = {
   // ---- Auth ----
+  [requestFile('Auth', 'Revoke a SitMap session')]: `
+scripts:
+  - type: beforeRequest
+    language: text/javascript
+    code: |-
+      pm.sendRequest({
+        url: pm.variables.get('baseUrl') + '/auth/session',
+        method: 'POST',
+        header: { 'Content-Type': 'application/json' },
+        body: {
+          mode: 'raw',
+          raw: JSON.stringify({
+            username: pm.variables.get('username'),
+            password: pm.variables.get('password'),
+          }),
+        },
+      }, (error, response) => {
+        if (error) throw error;
+        pm.test('a disposable session was created', () => pm.expect(response.code).to.equal(200));
+        if (response.code === 200) pm.variables.set('revocationToken', response.json().token);
+      });
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test('revoking a session returns 204', () => pm.response.to.have.status(204));
+      pm.sendRequest({
+        url: pm.variables.get('baseUrl') + '/auth/session/me',
+        header: { Authorization: 'Bearer ' + pm.variables.get('revocationToken') },
+      }, (error, response) => {
+        if (error) throw error;
+        pm.test('the revoked token is rejected', () => pm.expect(response.code).to.equal(401));
+      });
+`,
   [requestFile('Auth', 'Establish an authenticated session')]: `
 scripts:
   - type: afterResponse
@@ -2244,6 +2277,9 @@ for (const [file, scriptBlock] of Object.entries(TESTS)) {
   }
 
   // Drop any existing top-level `scripts:` block, then append the canonical one.
+  if (file.includes('Revoke a SitMap session')) {
+    original = original.replace('token: "{{bearerToken}}"', 'token: "{{revocationToken}}"');
+  }
   const withoutScripts = original.replace(/\nscripts:\n(?:[ \t].*\n?|\n(?=[ \t]))*/g, '\n');
   const merged = withoutScripts.replace(/\s*$/, '\n') + scriptBlock.trimStart();
   writeFileSync(file, merged, 'utf8');

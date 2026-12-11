@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { createServer as createHttpServer, type AddressInfo } from 'node:http';
 import { exportJWK, generateKeyPair, SignJWT } from 'jose';
 import { createApp } from '../http/server.ts';
+import { accessStore } from '../store/accessStore.ts';
 
 test('OIDC PKCE exchange verifies signed tokens and maps only SitMap client roles', async () => {
   const keys = [
@@ -45,6 +46,7 @@ test('OIDC PKCE exchange verifies signed tokens and maps only SitMap client role
       const accessToken = await new SignJWT({
         preferred_username: 'oidc-operator',
         name: 'OIDC Operator',
+        sitmap_roles: ['administrator'],
         resource_access: {
           'sitmap-dashboard': { roles: [assignedRole] },
           'unrelated-client': { roles: ['administrator'] },
@@ -119,6 +121,14 @@ test('OIDC PKCE exchange verifies signed tokens and maps only SitMap client role
     });
     assert.equal(current.status, 200);
     assert.deepEqual((await current.json()).user.roles, ['viewer']);
+
+    accessStore.updatePrincipal(firstSession.user.id, { roles: ['viewer'], access: { permissions: [] } });
+    assignedRole = 'administrator';
+    const exchangedAfterRestriction = await exchange();
+    assert.equal(exchangedAfterRestriction.status, 200);
+    const restricted = await exchangedAfterRestriction.json();
+    assert.deepEqual(restricted.user.roles, ['viewer']);
+    assert.deepEqual(restricted.access.permissions, []);
 
     const localLogin = await fetch(`${base}/auth/session`, {
       method: 'POST',

@@ -3,6 +3,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import { createRemoteJWKSet, jwtVerify } from 'jose';
 import { conflict, notConfigured, unauthenticated, validationError } from '../http/errors.ts';
 import { accessStore } from '../store/accessStore.ts';
+import { readResponseJson } from '../adapters/external.ts';
 
 /**
  * Identity & Access (WS-03).
@@ -23,7 +24,13 @@ function toUser(p: { id: string; display_name: string; roles: string[] }): User 
 }
 
 const SESSION_TTL_MS = 8 * 3600_000;
-const sessions = new Map<string, { principal_id: string; expires_at: number }>();
+const sessions = new Map<string, { principal_id: string; expires_at: number; mode: 'oidc' | 'development' }>();
+setInterval(() => {
+  const now = Date.now();
+  for (const [token, session] of sessions) {
+    if (session.expires_at <= now) sessions.delete(token);
+  }
+}, 60_000).unref();
 
 interface OidcConfig {
   issuer: string;
@@ -76,6 +83,9 @@ function oidcConfig(): OidcConfig | null {
     const jwks = new URL(jwksUrl);
     const authorization = new URL(authorizationEndpoint);
     const token = new URL(tokenEndpoint);
+    if ([issuerUrl, jwks, authorization, token].some((url) => url.username || url.password || url.hash)) {
+      return null;
+    }
     const isPrivateKeycloakUrl = (url: URL) => url.protocol === 'http:' && url.hostname === 'keycloak';
     const secureOrPrivate = (url: URL) => url.protocol === 'https:'
       || (!production && url.protocol === 'http:' && isLoopback(url.hostname))
@@ -190,12 +200,10 @@ function oidcRoles(payload: Record<string, unknown>, clientId: string): string[]
       }
     }
   }
-  const direct = payload.sitmap_roles;
-  if (Array.isArray(direct)) for (const role of direct) if (typeof role === 'string') roles.add(role);
   return [...roles];
 }
 
-export function registerAccount(input: unknown): PrincipalView {
+export async function registerAccount(input: unknown): Promise<PrincipalView> {
   if (identityMode() === 'oidc') {
     throw conflict('Local account registration is disabled in OIDC mode.');
   }
@@ -219,7 +227,7 @@ export function registerAccount(input: unknown): PrincipalView {
   }
   if (errors.length > 0) throw validationError(errors);
 
-  const created = accessStore.register({
+  const created = await accessStore.register({
     username: username.toLowerCase(),
     display_name: displayName,
     password,
@@ -228,28 +236,28 @@ export function registerAccount(input: unknown): PrincipalView {
   return created;
 }
 
-export function createSession(input: unknown): Session {
+export async function createSession(input: unknown): Promise<Session> {
   if (identityMode() === 'oidc') {
     throw unauthenticated('Use OIDC access tokens in production mode.');
   }
   const body = (input && typeof input === 'object' ? input : {}) as { username?: unknown; password?: unknown };
-  if (typeof body.username !== 'string' || !body.username || typeof body.password !== 'string' || !body.password) {
+  if (typeof body.username !== 'string' || !body.username || body.username.length > 256
+    || typeof body.password !== 'string' || !body.password || body.password.length > 128) {
     throw validationError([
       { field: 'username', message: 'Required.' },
       { field: 'password', message: 'Required.' },
     ]);
   }
-  const principal = accessStore.find(body.username);
+  const candidate = accessStore.find(body.username);
   // A disabled principal is indistinguishable from an invalid credential (no oracle).
-  if (!principal || !principal.active || !accessStore.verifyPassword(principal, body.password)) {
+  if (!candidate || !candidate.active || !(await accessStore.verifyPassword(candidate, body.password))) {
     throw unauthenticated('Invalid credentials.');
   }
+  const principal = accessStore.get(candidate.id);
+  if (!principal?.active) throw unauthenticated('Invalid credentials.');
   const expiresAt = Date.now() + SESSION_TTL_MS;
-  for (const [token, session] of sessions) {
-    if (session.expires_at <= Date.now()) sessions.delete(token);
-  }
   const token = `tok_${randomBytes(32).toString('base64url')}`;
-  sessions.set(token, { principal_id: principal.id, expires_at: expiresAt });
+  sessions.set(token, { principal_id: principal.id, expires_at: expiresAt, mode: 'development' });
   return {
     token,
     expires_at: new Date(expiresAt).toISOString(),
@@ -277,6 +285,7 @@ async function principalForOidcPayload(payload: Record<string, unknown>): { user
 }
 
 export async function exchangeOidcSession(input: unknown): Promise<Session> {
+  if (identityMode() !== 'oidc') throw unauthenticated('OIDC login is disabled in development mode.');
   const body = (input && typeof input === 'object' ? input : {}) as {
     access_token?: unknown;
     code?: unknown;
@@ -299,6 +308,7 @@ export async function exchangeOidcSession(input: unknown): Promise<Session> {
     if (!config) throw notConfigured('OIDC configuration is incomplete.');
     const response = await fetch(config.tokenEndpoint, {
       method: 'POST',
+      redirect: 'error',
       headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
       signal: AbortSignal.timeout(10_000),
       body: new URLSearchParams({
@@ -308,13 +318,16 @@ export async function exchangeOidcSession(input: unknown): Promise<Session> {
         redirect_uri: body.redirect_uri.trim(),
         code_verifier: body.code_verifier.trim(),
       }),
+    }).catch(() => {
+      throw notConfigured('OIDC token endpoint is unavailable.');
     });
     if (!response.ok) {
+      await response.body?.cancel();
       throw unauthenticated('OIDC authorization code was rejected.');
     }
     let tokenBody: unknown;
     try {
-      tokenBody = await response.json();
+      tokenBody = await readResponseJson(response, 1024 * 1024);
     } catch {
       throw unauthenticated('OIDC provider returned an invalid token response.');
     }
@@ -339,13 +352,17 @@ export async function exchangeOidcSession(input: unknown): Promise<Session> {
   const tokenExpiresAt = typeof payload.exp === 'number' ? payload.exp * 1000 : Date.now();
   const expiresAt = Math.min(Date.now() + SESSION_TTL_MS, tokenExpiresAt);
   const token = `tok_${randomBytes(32).toString('base64url')}`;
-  sessions.set(token, { principal_id: stored.id, expires_at: expiresAt });
+  sessions.set(token, { principal_id: stored.id, expires_at: expiresAt, mode: 'oidc' });
   return {
     token,
     expires_at: new Date(expiresAt).toISOString(),
     user: principal.user,
     access: principal.access,
   };
+}
+
+export function revokeSession(token: string | undefined): void {
+  if (token) sessions.delete(token);
 }
 
 /** Resolve an opaque SitMap session or a raw OIDC bearer access token. */
@@ -358,7 +375,7 @@ export async function resolveToken(token: string | undefined): Promise<{ user: U
   }
 
   const session = sessions.get(token);
-  if (!session || session.expires_at <= Date.now()) {
+  if (!session || session.expires_at <= Date.now() || session.mode !== identityMode()) {
     sessions.delete(token);
     throw unauthenticated('Unknown or expired session.');
   }

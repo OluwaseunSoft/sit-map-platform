@@ -11,7 +11,7 @@ values:
   - key: password
     value: 'dev-password'
     enabled: true
-    type: secret
+    type: default
   - key: reporterLayer
     value: 'training-libya'
     enabled: true

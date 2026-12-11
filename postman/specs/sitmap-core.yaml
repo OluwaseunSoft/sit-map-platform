@@ -19,6 +19,11 @@ info:
       Approximate anchors can never be silently promoted to exact.
     - Denials are typed (permission / classification / scope / policy), never generic.
     - Access and classification are enforced server-side at every boundary.
+    - JSON request bodies larger than 8 MiB (64 KiB for authentication)
+      receive HTTP 413 with a `payload_too_large` problem.
+    - Session creation, OIDC exchange, and local registration share a limit of
+      60 requests per minute per client address. HTTP 429 includes Retry-After.
+    - API responses, including exports and errors, carry Cache-Control no-store.
   contact:
     name: SitMap Programme
 servers:
@@ -248,7 +253,7 @@ paths:
         validates the issuer, audience, signature, and expiry before resolving
         SitMap-owned roles, permissions, clearance and layer scope. The access
         token form is supported for trusted API clients; browser clients should
-        use the authorization-code form.
+        use the authorization-code form. Development mode returns HTTP 401.
       requestBody:
         required: true
         content:
@@ -300,6 +305,20 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '422':
           $ref: '#/components/responses/ValidationError'
+    delete:
+      tags: [Auth]
+      operationId: revokeSession
+      summary: Revoke a SitMap session
+      description: |
+        Revokes the opaque session presented as a bearer token. An absent,
+        expired, or already revoked session also returns HTTP 204. Tokens
+        issued by the identity provider are managed by that provider.
+      security:
+        - bearerAuth: []
+        - {}
+      responses:
+        '204':
+          description: The opaque SitMap session is no longer active.
 
   /auth/session/me:
     get:
@@ -3080,6 +3099,8 @@ components:
             - stage_failed
             - validation_error
             - internal_error
+            - payload_too_large
+            - rate_limited
         detail:
           type: string
         errors:

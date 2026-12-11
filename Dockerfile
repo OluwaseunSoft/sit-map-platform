@@ -28,6 +28,6 @@ EXPOSE 8081
 # Liveness is served unauthenticated; readiness is the same endpoint's status
 # field once dependencies are considered.
 HEALTHCHECK --interval=30s --timeout=5s --start-period=5s --retries=3 \
-  CMD node -e "fetch('http://127.0.0.1:'+(process.env.PORT||8081)+'/api/v1/health',{headers:{'x-forwarded-proto':'https'}}).then(r=>process.exit([200,503].includes(r.status)?0:1)).catch(()=>process.exit(1))"
+  CMD node -e "fetch('http://127.0.0.1:'+(process.env.PORT||8081)+'/api/v1/health').then(r=>process.exit([200,503].includes(r.status)?0:1)).catch(()=>process.exit(1))"
 
 CMD ["node", "src/server/main.ts"]

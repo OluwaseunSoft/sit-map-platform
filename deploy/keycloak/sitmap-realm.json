@@ -2,6 +2,9 @@
   "realm": "sitmap",
   "enabled": true,
   "registrationAllowed": false,
+  "bruteForceProtected": true,
+  "permanentLockout": false,
+  "failureFactor": 5,
   "clients": [
     {
       "clientId": "sitmap-dashboard",

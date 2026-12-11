@@ -471,7 +471,10 @@ export function exportStatsView(
   }
 
   const csv = rows
-    .map((row) => row.map((v) => (/[",\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v)).join(','))
+    .map((row) => row.map((value) => {
+      const cell = /^(?:[\t\r\n]|\s*[=+\-@＝＋－＠])/u.test(value) ? `'${value}` : value;
+      return /[",\r\n]/.test(cell) ? `"${cell.replace(/"/g, '""')}"` : cell;
+    }).join(','))
     .join('\n');
   return { contentType: 'text/csv', body: csv };
 }

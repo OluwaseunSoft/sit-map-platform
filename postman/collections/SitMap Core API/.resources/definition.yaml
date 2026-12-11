@@ -16,6 +16,11 @@ description: |-
     Approximate anchors can never be silently promoted to exact.
   - Denials are typed (permission / classification / scope / policy), never generic.
   - Access and classification are enforced server-side at every boundary.
+  - JSON request bodies larger than 8 MiB (64 KiB for authentication)
+    receive HTTP 413 with a `payload_too_large` problem.
+  - Session creation, OIDC exchange, and local registration share a limit of
+    60 requests per minute per client address. HTTP 429 includes Retry-After.
+  - API responses, including exports and errors, carry Cache-Control no-store.
 variables:
   baseUrl: https://sitmap.local/api/v1
   bearerToken: ""
