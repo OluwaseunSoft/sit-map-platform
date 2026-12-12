@@ -82,6 +82,46 @@ test('a SITREP draft is generated with product-specific sections and pinned sour
   assert.ok(product.pinned_reports.length >= 1);
 });
 
+test('a product binds an owned overlay and includes only reports inside or on its boundary', async () => {
+  const token = await login('usr_operator_dev');
+  const post = async (path: string, body: unknown, auth = token) => {
+    const response = await fetch(`${base}${path}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${auth}` },
+      body: JSON.stringify(body),
+    });
+    assert.equal(response.status, 201);
+    return response.json();
+  };
+  const layer = await post('/overlays', { name: 'Test boundary', visible: false });
+  const positions = [
+    { latitude: 29, longitude: 179 }, { latitude: 29, longitude: -179 },
+    { latitude: 31, longitude: -179 }, { latitude: 31, longitude: 179 },
+  ];
+  const overlay = await post(`/overlays/${layer.id}/objects`, { kind: 'polygon', positions });
+  const object = overlay.objects[0];
+  const addReport = (longitude: number) => post('/reports', {
+    provenance: {
+      source_category: 'field_report', original_text: 'Boundary test.',
+      sender: `boundary-${longitude}`, event_time: '2026-11-24T07:10:00Z',
+    },
+    handling: {
+      layer: 'training-libya', criticality: 'routine', classification: 'INTERNAL', reliability: 'C', credibility: '3',
+    },
+    location: { kind: 'exact', latitude: 30, longitude, basis_note: 'Test anchor.' },
+  });
+  const inside = await addReport(180);
+  const edge = await addReport(179);
+  await addReport(0);
+  const product = await post('/products', {
+    type: 'selected_area_assessment',
+    scope: { ...SCOPE, area_overlay: { layer_id: layer.id, object_id: object.id, positions: [] } },
+  });
+  assert.deepEqual(product.scope.area_overlay.positions, positions);
+  assert.deepEqual(new Set(product.pinned_reports.map((pin: { report_id: string }) => pin.report_id)),
+    new Set([inside.id, edge.id]));
+});
+
 test('every product type generates; the gaps register carries next steps', async () => {
   const token = await login('usr_operator_dev');
   const types = [

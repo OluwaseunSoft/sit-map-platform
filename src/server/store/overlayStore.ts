@@ -72,6 +72,7 @@ export class OverlayStore {
       positions: input.positions ?? [],
       ...(input.text !== undefined ? { text: input.text } : {}),
       ...(input.sidc !== undefined ? { sidc: input.sidc } : {}),
+      ...(input.preset_id !== undefined ? { preset_id: input.preset_id } : {}),
       ...(input.label !== undefined ? { label: input.label } : {}),
       created_at: now,
     };

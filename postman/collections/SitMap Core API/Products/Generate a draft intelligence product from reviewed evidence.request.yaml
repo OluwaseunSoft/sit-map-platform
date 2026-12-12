@@ -13,7 +13,9 @@ description: |
 
   The product pins the source reports it was generated from, by id and
   revision, so approval can later detect that the underlying evidence has
-  changed. Built-in exports are Markdown and JSON only.
+  changed. The optional area overlay selects an owned polygon and saves
+  its vertices with the generated product. Built-in exports are Markdown
+  and JSON only.
 url: "{{baseUrl}}/products"
 method: POST
 headers:

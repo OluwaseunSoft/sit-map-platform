@@ -4,7 +4,8 @@ description: |
   from the local place directory) or `unplaced`. The declared precision and
   basis are stored verbatim and audited. An approximate town anchor is never
   silently converted to an exact site, and setting an anchor is not
-  main-map publication.
+  main-map publication. Replacing a published anchor returns the report
+  to review until a reviewer confirms the new anchor.
 url: "{{baseUrl}}/reports/{{reportId}}/anchor"
 method: PUT
 headers:

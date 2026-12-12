@@ -143,6 +143,31 @@ test('running every stage in order completes the run', async () => {
   // analysis must still never claim AI until WS-10 is wired
   const analysis = last.stages.find((s: { stage_id: string }) => s.stage_id === 'analysis');
   assert.equal(analysis.output.used_ai, false);
+  assert.equal(last.product_versions[0].version, 1);
+  assert.match(last.product_versions[0].summary, /pinned source/);
+
+  const reviewer = await login('usr_reviewer_dev');
+  const update = (action: string, actor: string, body: object) =>
+    fetch(`${base}/workflow-runs/${run.id}/product/${action}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${actor}` },
+      body: JSON.stringify(body),
+    });
+  const approval = { version: 1, note: 'Reviewed pinned material.' };
+  assert.equal((await update('approval', token, approval)).status, 403);
+  const approved = await update('approval', reviewer, approval);
+  assert.equal(approved.status, 200);
+  const publication = (await approved.json()).product_versions[0].approval;
+  assert.equal(publication.reviewer, 'usr_reviewer_dev');
+  const retry = await update('approval', reviewer, { ...approval, note: 'Retry' });
+  assert.deepEqual((await retry.json()).product_versions[0].approval, publication);
+  const revised = await update('revisions', token, { version: 1, summary: 'Revised workflow findings.' });
+  assert.equal(revised.status, 201);
+  const { product_versions: versions } = await revised.json();
+  assert.deepEqual(versions[0].approval, publication);
+  assert.equal(versions[1].version, 2);
+  assert.equal(versions[1].approval, undefined);
+  assert.equal((await update('approval', reviewer, approval)).status, 409);
 });
 
 test('a pinned source moving makes the run stale and blocks stage execution', async () => {

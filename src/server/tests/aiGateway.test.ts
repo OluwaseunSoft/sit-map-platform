@@ -37,7 +37,7 @@ async function invoke(token: string, body: Record<string, unknown>) {
   });
 }
 
-type OpenAiStubCall = { model: string; authorization: string | undefined };
+type OpenAiStubCall = { model: string; authorization: string | undefined; imageUrl?: string };
 
 async function startOpenAiStub() {
   const calls: OpenAiStubCall[] = [];
@@ -45,11 +45,17 @@ async function startOpenAiStub() {
     let raw = '';
     req.on('data', (chunk) => (raw += chunk));
     req.on('end', () => {
-      const request = JSON.parse(raw) as { model: string };
+      const request = JSON.parse(raw) as {
+        model: string;
+        messages: Array<{ content: string | Array<{ image_url?: { url: string } }> }>;
+      };
+      const content = request.messages[1].content;
+      const imageUrl = Array.isArray(content) ? content.find((part) => part.image_url)?.image_url?.url : undefined;
       const authorization = req.headers.authorization;
       calls.push({
         model: request.model,
         authorization: Array.isArray(authorization) ? authorization[0] : authorization,
+        ...(imageUrl ? { imageUrl } : {}),
       });
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({
@@ -176,6 +182,33 @@ test('VISION_MODEL requires a vision-capable destination', async () => {
     assert.equal(body.role, 'VISION_MODEL');
     assert.equal(body.model, 'test-vision_model');
     assert.deepEqual(stub.calls.map((call) => call.model), ['test-vision_model']);
+  });
+});
+
+test('vision ingestion sends the image to the governed role and preserves draft provenance in citations', async () => {
+  await withOpenAiRole('VISION_MODEL', async (stub) => {
+    const token = await login('usr_operator_dev');
+    const headers = { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` };
+    const image = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aBQsAAAAASUVORK5CYII=';
+    const uploaded = await fetch(`${base}/knowledge/documents`, {
+      method: 'POST', headers,
+      body: JSON.stringify({
+        title: 'Vision fixture', classification: 'INTERNAL', layer: 'training-libya',
+        checksum: 'vision-fixture', image_extractor: 'vision', media_type: 'image/png', image_base64: image,
+      }),
+    });
+    assert.equal(uploaded.status, 201);
+    const document = await uploaded.json();
+    assert.equal(document.extraction_method, 'vision');
+    assert.equal(document.simulated, false);
+    assert.equal(stub.calls[0].imageUrl, `data:image/png;base64,${image}`);
+    const retrieved = await fetch(`${base}/knowledge/retrieve`, {
+      method: 'POST', headers, body: JSON.stringify({ query: 'served test-vision_model' }),
+    });
+    assert.equal(retrieved.status, 200);
+    const { chunks } = await retrieved.json();
+    assert.equal(chunks.find((chunk: { citation: { document_id: string } }) =>
+      chunk.citation.document_id === document.id)?.citation.extraction_method, 'vision');
   });
 });
 

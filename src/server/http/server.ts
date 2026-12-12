@@ -34,6 +34,7 @@ import {
   getWorkflowRun,
   listWorkflowRuns,
   runWorkflowStage,
+  updateWorkflowProduct,
 } from '../contexts/workflow.ts';
 import {
   approveProduct,
@@ -370,7 +371,7 @@ export function createApp() {
       }
 
       if (method === 'POST' && path === '/reports/import-excel') {
-        const result = importReportsExcel(principal.access, await readJsonBody(req));
+        const result = await importReportsExcel(principal.access, await readJsonBody(req));
         sendJson(res, 200, result, { 'X-Audit-Id': auditId() });
         return;
       }
@@ -465,6 +466,20 @@ export function createApp() {
         return;
       }
 
+      const workflowProductMatch = path.match(/^\/workflow-runs\/(run_[0-9a-f]{24})\/product\/(revisions|approval)$/);
+      if (method === 'POST' && workflowProductMatch) {
+        const approval = workflowProductMatch[2] === 'approval';
+        const run = updateWorkflowProduct(
+          principal.access, principal.user.id, workflowProductMatch[1], await readJsonBody(req),
+          approval ? 'approve' : 'revise',
+        );
+        const version = run.product_versions!.at(-1)!.version;
+        audit(principal.user.id, approval ? 'workflow.product.approval' : 'workflow.product.revision',
+          run.id, `Workflow product version ${version}.`);
+        sendJson(res, approval ? 200 : 201, run, { 'X-Audit-Id': auditId() });
+        return;
+      }
+
       const runMatch = path.match(/^\/workflow-runs\/(run_[0-9a-f]{24})$/);
       if (method === 'GET' && runMatch) {
         sendJson(res, 200, getWorkflowRun(principal.access, runMatch[1]));
@@ -472,7 +487,7 @@ export function createApp() {
       }
 
       if (method === 'POST' && path === '/products') {
-        const product = createProduct(principal.access, await readJsonBody(req));
+        const product = createProduct(principal.access, principal.user.id, await readJsonBody(req));
         sendJson(res, 201, product, {
           Location: `/api/v1/products/${product.id}`,
           'X-Audit-Id': auditId(),

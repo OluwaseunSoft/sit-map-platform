@@ -25,6 +25,8 @@
   "dependencies": {
     "jose": "5.10.0",
     "leaflet": "1.9.4",
-    "pg": "^8.13.1"
+    "pg": "^8.13.1",
+    "read-excel-file": "9.3.12",
+    "yauzl": "3.2.0"
   }
 }

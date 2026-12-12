@@ -7,7 +7,7 @@ import type {
   WorkflowRunCreate,
 } from '../domain.ts';
 import { AI_ELIGIBLE_STAGES, STAGE_ORDER } from '../domain.ts';
-import { notFound, staleEvidence, stageNotRetryable, stageOutOfOrder, validationError } from '../http/errors.ts';
+import { conflict, notFound, staleEvidence, stageNotRetryable, stageOutOfOrder, validationError } from '../http/errors.ts';
 import { workflowStore } from '../store/workflowStore.ts';
 import { reportStore } from '../store/reportStore.ts';
 import { canSeeReport, requirePermission } from './access.ts';
@@ -131,6 +131,7 @@ export function runWorkflowStage(access: AccessContext, runId: string, stageId: 
   }
 
   const target = run.stages.find((s) => s.stage_id === stage)!;
+  if (target.status === 'complete') return run;
   const currentIndex = stageIndex(stage);
 
   // Retryability: a stage that failed permanently may not be retried.
@@ -161,4 +162,39 @@ export function runWorkflowStage(access: AccessContext, runId: string, stageId: 
     }
   }
   return updated;
+}
+
+export function updateWorkflowProduct(
+  access: AccessContext,
+  actor: string,
+  runId: string,
+  input: unknown,
+  action: 'revise' | 'approve',
+): WorkflowRun {
+  requirePermission(access, action === 'approve' ? 'product.approve' : 'workflow.run');
+  const run = getWorkflowRun(access, runId);
+  const field = action === 'approve' ? 'note' : 'summary';
+  const body = input as Partial<{ version: number; note: string; summary: string }> | null;
+  const version = body?.version;
+  const text = body?.[field];
+  if (typeof version !== 'number' || !Number.isSafeInteger(version) || version < 1) {
+    throw validationError([{ field: 'version', message: 'A positive integer version is required.' }]);
+  }
+  if (typeof text !== 'string' || !text.trim()) {
+    throw validationError([{ field, message: 'Non-empty text is required.' }]);
+  }
+  if (run.stale) throw staleEvidence('The pinned sources have changed since this run was created.');
+  const versions = run.product_versions ?? [];
+  const current = versions.at(-1);
+  if (!current) throw conflict('Complete the run before revising or approving its product.');
+  if (version !== current.version) throw conflict('The workflow product version has changed.');
+
+  const now = new Date().toISOString();
+  if (action === 'approve') {
+    if (current.approval) return run;
+    current.approval = { reviewer: actor, note: text.trim(), approved_at: now };
+  } else {
+    versions.push({ version: current.version + 1, summary: text.trim(), revised_by: actor, created_at: now });
+  }
+  return workflowStore.saveProductVersions(runId, versions);
 }

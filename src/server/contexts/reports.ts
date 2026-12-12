@@ -1,3 +1,4 @@
+import { readReportWorkbook } from '../adapters/workbook.ts';
 import type {
   AccessContext,
   Anchor,
@@ -315,17 +316,21 @@ function formulaLikeCell(value: string): boolean {
   return /^[=+@]/.test(value.trim());
 }
 
-export function importReportsExcel(access: AccessContext, input: unknown): ReportImportResult {
+export async function importReportsExcel(access: AccessContext, input: unknown): Promise<ReportImportResult> {
   requirePermission(access, 'report.ingest');
 
   const body = input as Partial<ReportImportRequest>;
-  if (!body || typeof body.sheet !== 'string' || body.sheet.trim().length === 0) {
-    throw validationError([{ field: 'sheet', message: 'A values-only sheet is required.' }]);
+  const sheet = body?.sheet;
+  const workbook = body?.workbook_base64;
+  if ((sheet === undefined) === (workbook === undefined)
+    || (sheet !== undefined && (typeof sheet !== 'string' || !sheet.trim()))
+    || (workbook !== undefined && (typeof workbook !== 'string' || !workbook))) {
+    throw validationError([{ field: 'sheet', message: 'Supply either CSV text or a base64 XLSX workbook.' }]);
   }
   const delimiter = body.delimiter && body.delimiter.length === 1 ? body.delimiter : ',';
   const dryRun = body.dry_run === true;
 
-  const table = parseCsv(body.sheet, delimiter);
+  const table = workbook === undefined ? parseCsv(sheet!, delimiter) : await readReportWorkbook(workbook);
   if (table.length === 0) {
     throw validationError([{ field: 'sheet', message: 'The sheet has no header row.' }]);
   }

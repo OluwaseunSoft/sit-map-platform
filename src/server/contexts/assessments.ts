@@ -133,9 +133,10 @@ export function approveReport(access: AccessContext, reportId: string, input: un
 
   // Location gate: publication requires a located anchor. An unplaced report
   // cannot be published; an approximate anchor may be, but stays approximate.
-  if (report.location.kind === 'unplaced') {
+  if (report.location.kind === 'unplaced'
+    || !Number.isFinite(report.location.latitude) || !Number.isFinite(report.location.longitude)) {
     throw precisionConflict(
-      'Publication requires a located anchor; this report is unplaced.',
+      'Publication requires a located anchor with saved latitude and longitude.',
     );
   }
 

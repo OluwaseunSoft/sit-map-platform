@@ -1,0 +1,23 @@
+$kind: http-request
+name: Save a revised workflow product draft
+url: "{{baseUrl}}/workflow-runs/{{runId}}/product/revisions"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {"version":1,"summary":"Reviewed draft narrative."}
+auth:
+  type: bearer
+  credentials:
+    token: "{{bearerToken}}"
+order: 5000
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test('incomplete workflow has no product to revise', () => {
+        pm.response.to.have.status(409);
+        pm.expect(pm.response.json().code).to.eql('conflict');
+      });

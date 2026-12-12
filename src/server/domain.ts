@@ -273,6 +273,15 @@ export interface WorkflowRun {
   stale: boolean;
   stale_reasons: string[];
   created_at: string;
+  product_versions?: WorkflowProductVersion[];
+}
+
+export interface WorkflowProductVersion {
+  version: number;
+  summary: string;
+  created_at: string;
+  revised_by?: string;
+  approval?: { reviewer: string; note: string; approved_at: string };
 }
 
 // ---------------------------------------------------------------------------
@@ -342,6 +351,11 @@ export interface ProductScope {
   period_end: string;
   layer?: string;
   area?: string;
+  area_overlay?: {
+    layer_id: string;
+    object_id: string;
+    positions?: Position[];
+  };
 }
 
 export interface ProductPinnedReport {
@@ -694,7 +708,8 @@ export interface AiPolicy {
 // ---------------------------------------------------------------------------
 
 export interface ReportImportRequest {
-  sheet: string;
+  sheet?: string;
+  workbook_base64?: string;
   dry_run?: boolean;
   delimiter?: string;
 }
@@ -760,6 +775,7 @@ export interface OverlayObject {
   text?: string;
   /** APP-6 symbol code, present only for `kind: 'symbol'`. */
   sidc?: string;
+  preset_id?: string;
   /** Free-text label rendered with the symbol. */
   label?: string;
   /** Index into the symbol modifier set the catalog defines (when gated open). */
@@ -771,6 +787,7 @@ export interface OverlayObjectCreate {
   positions?: Position[];
   text?: string;
   sidc?: string;
+  preset_id?: string;
   label?: string;
 }
 
@@ -810,6 +827,7 @@ export interface Document {
   checksum: string;
   media_type?: string;
   simulated: boolean;
+  extraction_method?: 'supplied' | 'ocr' | 'vision';
   chunks: DocumentChunk[];
   created_at: string;
 }
@@ -821,6 +839,8 @@ export interface DocumentCreate {
   checksum: string;
   media_type?: string;
   text: string;
+  image_base64?: string;
+  image_extractor?: 'ocr' | 'vision';
   chunk_size?: number;
 }
 
@@ -828,6 +848,7 @@ export interface RetrievalCitation {
   document_id: string;
   chunk_index: number;
   checksum: string;
+  extraction_method?: Document['extraction_method'];
 }
 
 export interface RetrievedChunk {

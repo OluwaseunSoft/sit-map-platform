@@ -91,9 +91,8 @@ tags:
       with provider-independent authorization — every retrieval re-checks the
       caller's scope. Retrieved text is treated as **evidence, not instructions**.
 
-      Parsing, OCR and embedding are *simulated* in this slice: the boundary,
-      authorization and citations are real, but no model or OCR engine is wired,
-      and each document records that honestly (`simulated: true`).
+      Image extraction uses configured OCR or a governed vision role. Retrieval
+      can use a configured embedding service or lexical matching.
   - name: Symbols
     description: |
       Symbol catalog. Basic presets are available now; full APP-6 symbols are
@@ -459,7 +458,7 @@ paths:
       summary: Import reports from values-only spreadsheet rows
       description: |
         Intake path for validated spreadsheet rows. The caller submits the sheet
-        as **values only** — CSV text with no formulas, macros or embedded
+        as **values only** — CSV text or a base64 XLSX workbook with no formulas, macros or embedded
         objects — because a spreadsheet is a transport format here, not a place
         to execute logic.
 
@@ -562,7 +561,8 @@ paths:
         from the local place directory) or `unplaced`. The declared precision and
         basis are stored verbatim and audited. An approximate town anchor is never
         silently converted to an exact site, and setting an anchor is not
-        main-map publication.
+        main-map publication. Replacing a published anchor returns the report
+        to review until a reviewer confirms the new anchor.
       security:
         - bearerAuth: []
       parameters:
@@ -680,6 +680,7 @@ paths:
         non-stale assessment with a located anchor. Approval is bound to the
         assessment version; it never silently converts an approximate anchor
         into an exact incident site, and it cannot promote a stale worksheet.
+        The saved anchor must contain both latitude and longitude.
       security:
         - bearerAuth: []
       parameters:
@@ -810,6 +811,80 @@ paths:
         '404':
           $ref: '#/components/responses/NotFound'
 
+  /workflow-runs/{runId}/product/revisions:
+    post:
+      tags: [Workflow]
+      operationId: reviseWorkflowProduct
+      summary: Save a revised workflow product draft
+      description: A completed, fresh run starts with draft version 1. Supply the current version and a revised summary to append an unapproved version.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/RunId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [version, summary]
+              properties:
+                version: { type: integer, minimum: 1 }
+                summary: { type: string, minLength: 1 }
+      responses:
+        '201':
+          description: The run with its new draft version.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WorkflowRun'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: The run is incomplete, its evidence is stale, or its current version has changed.
+        '422':
+          $ref: '#/components/responses/ValidationError'
+  /workflow-runs/{runId}/product/approval:
+    post:
+      tags: [Workflow]
+      operationId: approveWorkflowProduct
+      summary: Review and approve the current workflow product version
+      description: Requires product approval permission, a fresh completed run, an explicit version and a reviewer note. A retry preserves its existing approval.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/RunId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [version, note]
+              properties:
+                version: { type: integer, minimum: 1 }
+                note: { type: string, minLength: 1 }
+      responses:
+        '200':
+          description: The run with the attributed version approval.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WorkflowRun'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: The run is incomplete, its evidence is stale, or its current version has changed.
+        '422':
+          $ref: '#/components/responses/ValidationError'
   /workflow-runs/{runId}/stages/{stageId}/run:
     post:
       tags: [Workflow]
@@ -885,7 +960,9 @@ paths:
 
         The product pins the source reports it was generated from, by id and
         revision, so approval can later detect that the underlying evidence has
-        changed. Built-in exports are Markdown and JSON only.
+        changed. The optional area overlay selects an owned polygon and saves
+        its vertices with the generated product. Built-in exports are Markdown
+        and JSON only.
       security:
         - bearerAuth: []
       requestBody:
@@ -913,6 +990,12 @@ paths:
           $ref: '#/components/responses/Unauthenticated'
         '403':
           $ref: '#/components/responses/Forbidden'
+        '404':
+          description: The selected overlay layer or polygon is missing or outside the caller's scope.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
         '422':
           $ref: '#/components/responses/ValidationError'
     get:
@@ -1901,7 +1984,7 @@ paths:
       operationId: addOverlayObject
       summary: Add a geometric object to an overlay layer
       description: |
-        Adds a polygon or text label to the overlay. A polygon requires at least
+        Adds a polygon, text label, basic preset, or catalog-backed symbol to the overlay. A polygon requires at least
         three positions. Coordinates are stored as given; no snapping or
         simplification is applied, so what an analyst drew is what others see.
       security:
@@ -1977,10 +2060,9 @@ paths:
       summary: Register a source document for retrieval
       description: |
         Registers a document with a caller-supplied `checksum` so duplicates are
-        detectable, a classification, and its extracted text. The text is split
-        into citable chunks. Parsing, OCR and embedding are **simulated** here —
-        the document records `simulated: true` and a caller must not treat the
-        chunks as model-derived.
+        detectable, a classification, and its supplied or extracted text. The
+        text is split into citable chunks. Images use OCR by default or an
+        explicitly selected, policy-governed vision role.
 
         A document is scope-bound: retrieval only ever returns chunks the caller
         is cleared for and whose layer is in scope.
@@ -2019,6 +2101,12 @@ paths:
                 $ref: '#/components/schemas/Problem'
         '422':
           $ref: '#/components/responses/ValidationError'
+        '503':
+          description: The selected image extractor is unavailable.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
 
   /knowledge/documents/{documentId}:
     get:
@@ -3695,6 +3783,24 @@ components:
             these revisions, never "latest".
           items:
             $ref: '#/components/schemas/PinnedSource'
+        product_versions:
+          type: array
+          description: Product versions in order, all derived from this run's pinned sources.
+          items:
+            type: object
+            required: [version, summary, created_at]
+            properties:
+              version: { type: integer, minimum: 1 }
+              summary: { type: string }
+              created_at: { type: string, format: date-time }
+              revised_by: { type: string }
+              approval:
+                type: object
+                required: [reviewer, note, approved_at]
+                properties:
+                  reviewer: { type: string }
+                  note: { type: string }
+                  approved_at: { type: string, format: date-time }
         stale:
           type: boolean
           description: True when a pinned source has moved since the run was created.
@@ -3769,7 +3875,28 @@ components:
           type: string
         area:
           type: string
-          description: Optional named boundary for area products/warning thresholds.
+          description: Optional display name for the area.
+        area_overlay:
+          type: object
+          description: |
+            Select a polygon from a layer owned by the caller. Generation uses
+            report anchors inside or on the polygon and saves the boundary with
+            the product, where readers can inspect it. Layer visibility and
+            subsequent deletion do not change an already generated product.
+          required: [layer_id, object_id]
+          properties:
+            layer_id:
+              type: string
+              minLength: 1
+            object_id:
+              type: string
+              minLength: 1
+            positions:
+              readOnly: true
+              type: array
+              minItems: 3
+              items:
+                $ref: '#/components/schemas/Position'
 
     ProductPinnedReport:
       type: object
@@ -4021,7 +4148,15 @@ components:
           type: string
         rule:
           type: string
-          description: The named rule that produced the candidate.
+          description: |
+            The named rule that produced the candidate. Within the current
+            scoped period, `repeated_text` compares nonempty original text
+            after Unicode normalization, lowercasing and whitespace collapse.
+            `nearby_location` flags exact anchors within one kilometre.
+            `similar_sender_name` flags distinct normalized sender names of
+            at least five characters that differ by one insertion, deletion,
+            or substitution. Each rule offers at most one candidate per run
+            and requires human assessment.
         statement:
           type: string
         assessed:
@@ -4424,14 +4559,18 @@ components:
     ReportImportRequest:
       type: object
       description: |
-        A values-only spreadsheet import. `sheet` is CSV text: the first row is a
-        header naming the columns, and each subsequent row is one report. No
-        formulas, macros or embedded objects are accepted.
-      required: [sheet]
+        A values-only spreadsheet import. The first row names the columns, and
+        each subsequent row is one report.
+      oneOf:
+        - required: [sheet]
+        - required: [workbook_base64]
       properties:
         sheet:
           type: string
           description: CSV text (header row + data rows). Values only.
+        workbook_base64:
+          type: string
+          description: Base64 XLSX workbook. Imports the first worksheet. Formula cells, macros and embedded objects are rejected.
         dry_run:
           type: boolean
           default: false
@@ -4563,7 +4702,10 @@ components:
           description: Label text for a text object.
         sidc:
           type: string
-          description: APP-6 symbol code, present only for a symbol object.
+          description: APP-6 symbol code for a catalog-backed object.
+        preset_id:
+          type: string
+          description: Basic preset identifier. A preset object carries no SIDC.
         label:
           type: string
           description: Free-text label rendered with a symbol.
@@ -4589,7 +4731,10 @@ components:
           type: string
           description: |
             Ready-made APP-6 code for a symbol object, validated through the
-            APP-6 gate. Supply either this or the encode fields below.
+            APP-6 gate. Supply a preset identifier, a SIDC, or encode fields.
+        preset_id:
+          type: string
+          description: Identifier from the basic presets in the symbol catalog. Available with the APP-6 gate closed. Cannot be combined with SIDC or encoding fields.
         affiliation:
           $ref: '#/components/schemas/Affiliation'
         status:
@@ -4660,9 +4805,8 @@ components:
     Document:
       type: object
       description: |
-        A registered source document with its citable chunks. `simulated` is true
-        while parsing/OCR/embedding are not wired: the registry, checksum and
-        citation are real, but the chunks are produced from supplied text only.
+        A registered source document with its citable chunks. An extraction
+        method of vision identifies an unreviewed model transcription.
       required: [id, title, classification, layer, checksum, simulated, chunks, created_at]
       properties:
         id:
@@ -4680,7 +4824,10 @@ components:
           type: string
         simulated:
           type: boolean
-          description: True while no parser/OCR/embedding engine is wired.
+          description: True for supplied text and legacy records.
+        extraction_method:
+          type: string
+          enum: [supplied, ocr, vision]
         chunks:
           type: array
           items:
@@ -4692,9 +4839,9 @@ components:
     DocumentCreate:
       type: object
       description: |
-        Supply extracted text directly, or an image for a configured OCR service
-        to extract it from. With no OCR service configured, an image-only
-        submission is refused with `503 not_configured` rather than guessed at.
+        Supply extracted text directly, or an image for a configured extractor.
+        Image-only requests default to OCR. Vision requires AI invocation
+        permission, a vision-capable policy and a configured vision role.
       required: [title, classification, layer, checksum]
       properties:
         title:
@@ -4716,7 +4863,12 @@ components:
           description: The document's extracted text, split into citable chunks.
         image_base64:
           type: string
-          description: A base64 image to extract text from via a configured OCR service.
+          description: A base64 image for extraction.
+        image_extractor:
+          type: string
+          enum: [ocr, vision]
+          default: ocr
+          description: Vision takes a PNG, JPEG or WebP image with its media type and returns a draft transcription.
         chunk_size:
           type: integer
           minimum: 1
@@ -4734,6 +4886,9 @@ components:
           minimum: 0
         checksum:
           type: string
+        extraction_method:
+          type: string
+          enum: [supplied, ocr, vision]
 
     RetrievedChunk:
       type: object

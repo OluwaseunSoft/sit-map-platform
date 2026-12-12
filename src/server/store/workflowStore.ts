@@ -65,6 +65,12 @@ export class WorkflowStore {
       .map((r) => structuredClone(r));
   }
 
+  saveProductVersions(id: string, versions: NonNullable<WorkflowRun['product_versions']>): WorkflowRun {
+    const run = this.runs.get(id)!;
+    run.product_versions = structuredClone(versions);
+    return structuredClone(run);
+  }
+
   /** Compute staleness against current source revisions. */
   withStaleness(id: string, currentRevision: CurrentRevisionLookup): WorkflowRun | undefined {
     const run = this.runs.get(id);
@@ -124,6 +130,11 @@ export class WorkflowStore {
       run.status = 'failed';
     } else if (run.stages.every((s) => s.status === 'complete')) {
       run.status = 'complete';
+      run.product_versions ??= [{
+        version: 1,
+        summary: run.stages.map((item) => item.output!.summary).join('\n\n'),
+        created_at: new Date().toISOString(),
+      }];
     } else if (run.stages.some((s) => s.status === 'complete')) {
       run.status = 'in_progress';
     } else {

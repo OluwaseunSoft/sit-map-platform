@@ -1,0 +1,23 @@
+$kind: http-request
+name: Review and approve the current workflow product version
+url: "{{baseUrl}}/workflow-runs/{{runId}}/product/approval"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {"version":1,"note":"Checked the pinned source material."}
+auth:
+  type: bearer
+  credentials:
+    token: "{{reviewerToken}}"
+order: 6000
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test('incomplete workflow has no product to approve', () => {
+        pm.response.to.have.status(409);
+        pm.expect(pm.response.json().code).to.eql('conflict');
+      });

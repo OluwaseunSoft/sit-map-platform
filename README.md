@@ -469,9 +469,10 @@ These are enforced in code and proven by tests, not just documented:
   `app6_certified: false` and no SIDC code. Full APP-6 is gated: both a ratified
   edition/profile and a validated catalog are required; entries are checked for
   SIDC shape and uniqueness, not certified against a normative standard.
-- **A symbol object obeys the same APP-6 gate.** An overlay may hold a `symbol`
-  object with exactly one position; it cannot be minted before ratification and
-  catalog validation, and its SIDC must belong to that validated catalog.
+- **Overlay symbols use one position.** The map offers basic presets from the
+  symbol catalog. A preset is stored by `preset_id` without a SIDC. APP-6
+  overlays require a ratified edition/profile and a SIDC in the validated
+  catalog.
 - **The AI adapter seam is fail-closed, not fallback-open.** `FAST_MODEL`,
   `REASONING_MODEL`, and `VISION_MODEL` each require their own
   role-specific base URL and model ID (`SITMAP_AI_FAST_*`,
@@ -537,6 +538,29 @@ These are enforced in code and proven by tests, not just documented:
   would describe the request contract to someone not allowed to use the endpoint.
   The permission check runs before the body is inspected.
 
+The **main map** shows published reports with saved anchors. The **analyst map**
+also shows provisional anchors and queues unplaced reports by criticality.
+Approximate town anchors are labelled, and the analyst map draws their recorded
+uncertainty radius when raster tiles are available.
+
+Collation flags repeated original text, exact anchors within one kilometre, and
+similar sender names for human assessment alongside the existing count rules.
+
+A product can use an owned overlay polygon as its area boundary. It pins only
+reports with anchors inside or on the boundary and saves the polygon with the
+generated product.
+
+Knowledge ingestion accepts `image_extractor: "vision"` for explicit,
+policy-governed image transcription. Document and retrieval responses label
+these chunks as vision-derived drafts.
+
+Completing a workflow creates a product draft. Analysts can append a revised
+summary and reviewers can approve the current version with an attributed note.
+Each version retains the run's pinned source revisions.
+
+Report import accepts CSV text or a base64 XLSX workbook. It reads the
+workbook's first worksheet and applies the same per-row validation and dry run.
+
 ## Not yet built
 
 What remains needs infrastructure this repository does not have, so it was
@@ -550,13 +574,10 @@ deliberately not faked:
   `SITMAP_OCR_BASE_URL`, and `SITMAP_TRANSLATION_BASE_URL`. The same code calls
   them, marks AI output `simulated: false`, and fails closed when a role is
   unconfigured or unreachable. What is absent is the software to point at.
-- **The dashboard UI bundle** — the browser SPA is built and served at `/`
-  (reports with independent LTR/right rendering, a Leaflet map, products, RFIs,
-  dashboards, settings, capability report, English/Arabic). What is not built is
-  certified **Arabic glyph shaping/ligature substitution** and local **font
-  delivery** — those depend on the owner-server font assets
-  (`SITMAP_FONTS_URL`); the SPA marks text for inline isolation and relies on the
-  browser's shaping until those are published.
+- **Arabic typography acceptance** — the dashboard serves the Arabic subset of
+  Noto Sans Arabic locally (Fontsource 5.3.0 under OFL-1.1), with browser-based
+  shaping and inline isolation. Owner-server verification of mixed-script
+  shaping and ligature rendering is still pending.
 - **Durable persistence** — the stores are in memory pending the Gate G1
   data-store decision ([ADR-08](docs/adr/ADR-08-data-store-and-migration-tool.md));
   `SITMAP_DATASTORE_URL` is reported as configured when set but the working set is
@@ -574,24 +595,11 @@ deliberately not faked:
 Documented in the platform description but not built here, and deliberately not
 faked (each is called out rather than approximated):
 
-- **Two maps / the unplaced-priority queue** — a single anchor map is built; the
-  second view and the "attended first" queue for unplaced reporting are not.
 - **Automated evidence-check engine** — evidence binding and its count limitation
   are built; an engine that *checks* a report's claims against its sources is not.
-- **Collation content rules** — `single_chain_multiplicity` is implemented; the
-  repeated-text, nearby-location and similar-name-sender rules are not.
-- **`ProductScope.area` geometry binding** — a product scope carries text; binding
-  it to an overlay geometry is not implemented.
 - **Usage / budgets view** and **AI/API connection configuration** — the
   capability report states what is wired; a usage/budget dashboard and in-app
   connection configuration are not built.
-- **Vision seam in knowledge** — the OCR seam is built; routing an image through a
-  vision model inside the knowledge pipeline is not.
-- **`POST /reports/import-excel` parses CSV text, not `.xlsx`** — the import
-  contract accepts a values-only text payload; binary workbook parsing is not built.
-- **Workflow human review + a versioned workflow product** — the eight-stage engine
-  is built; a human review step and emitting the workflow itself as a versioned
-  product are not.
 - **Production identity acceptance** — the Keycloak/OIDC integration, production
   Compose profile, JWKS verification and PKCE browser login are implemented.
   The owner must still configure the trusted certificate and identities, assign

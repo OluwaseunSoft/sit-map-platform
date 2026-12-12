@@ -1,3 +1,12 @@
+@font-face {
+  font-family: "SitMap Noto Sans Arabic";
+  src: url("./vendor/noto-sans-arabic/noto-sans-arabic-arabic-wght-normal.woff2") format("woff2");
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+  unicode-range: U+0600-06FF, U+0750-077F, U+0870-08FF, U+FB50-FDFF, U+FE70-FEFF, U+10E60-10EFF, U+1EE00-1EEFF;
+}
+
 :root {
   --bg: #07111f;
   --bg-deep: #050b16;
@@ -15,8 +24,8 @@
   --warn: #f4b860;
   --deny: #ff766f;
   --radius: 16px;
-  --font: "Inter", "Segoe UI", system-ui, -apple-system, "Noto Sans Arabic", sans-serif;
-  --heading: "Manrope", "Inter", "Segoe UI", sans-serif;
+  --font: "SitMap Noto Sans Arabic", "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
+  --heading: "SitMap Noto Sans Arabic", "Manrope", "Inter", "Segoe UI", sans-serif;
 }
 
 * { box-sizing: border-box; }

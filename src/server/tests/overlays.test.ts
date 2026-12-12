@@ -241,6 +241,24 @@ test('a symbol object cannot be minted before the APP-6 edition is agreed', asyn
   const problem = await res.json();
   assert.equal(problem.code, 'validation_error');
   assert.match(problem.errors[0].message, /ratified APP-6 edition\/profile and validated catalog/i);
+
+  const preset = {
+    kind: 'symbol', preset_id: 'preset_checkpoint',
+    positions: [{ latitude: 30.1, longitude: 19.2 }],
+  };
+  const add = (body: object) => fetch(`${base}/overlays/${layer.id}/objects`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+    body: JSON.stringify(body),
+  });
+  const saved = await add(preset);
+  assert.equal(saved.status, 201);
+  const { objects } = await saved.json();
+  assert.equal(objects[0].preset_id, 'preset_checkpoint');
+  assert.equal(objects[0].label, 'Checkpoint');
+  assert.equal(objects[0].sidc, undefined);
+  assert.equal((await add({ ...preset, sidc: '10031000001211000000' })).status, 422);
+  assert.equal((await add({ ...preset, preset_id: 'preset_nonexistent' })).status, 422);
 });
 
 test('with the edition agreed, a symbol object stores its encoded SIDC', async () => {

@@ -88,6 +88,10 @@ export class ReportStore {
         ...existing.revisions,
       ],
     };
+    if (existing.status === 'published') {
+      updated.status = 'in_review';
+      delete updated.assessment_version;
+    }
     this.reports.set(id, updated);
     return structuredClone(updated);
   }

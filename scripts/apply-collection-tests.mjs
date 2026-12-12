@@ -628,14 +628,8 @@ scripts:
         pm.test('approval does not upgrade an approximate anchor to exact', () => {
           const location = body.location;
           pm.expect(location.kind).to.eql('town');
-          // The point of the rule: publication changes status, never geometry.
-          // An anchor is approximate when it keeps a declared precision or an
-          // uncertainty radius; it is never promoted to an exact anchor.
-          pm.expect(location.kind).to.not.eql('exact');
-          const approximate = location.precision_m !== undefined || location.uncertainty_radius_m !== undefined;
-          if (!approximate) {
-            pm.expect(location).to.not.have.property('latitude');
-          }
+          pm.expect(Number.isFinite(location.latitude)).to.be.true;
+          pm.expect(Number.isFinite(location.longitude)).to.be.true;
         });
       } else {
         pm.test('a refused approval names a typed reason, never a generic error', () => {
@@ -1714,8 +1708,9 @@ scripts:
 
       const body = pm.response.json();
 
-      pm.test('the document is honestly marked simulated while no parser/OCR/embedding is wired', () => {
+      pm.test('the document records supplied text as its source', () => {
         pm.expect(body.simulated).to.eql(true);
+        pm.expect(body.extraction_method).to.eql('supplied');
       });
 
       pm.test('the document is split into citable, ordered chunks', () => {

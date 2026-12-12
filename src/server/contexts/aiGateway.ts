@@ -73,7 +73,9 @@ interface AdapterResult {
 async function openAiCompatibleAdapter(
   request: AiInvokeRequest,
   cfg: AiRoleConfig,
+  imageDataUrl?: string,
 ): Promise<AdapterResult> {
+  const task = request.task ? `Task: ${request.task}` : 'Provide a draft analytical summary.';
   const json = await postJson<{
     choices?: Array<{ message?: { content?: string } }>;
     usage?: { prompt_tokens?: number; completion_tokens?: number };
@@ -84,7 +86,9 @@ async function openAiCompatibleAdapter(
       model: cfg.model,
       messages: [
         { role: 'system', content: `You are a ${request.role} assisting a controlled analytical workflow. Output a draft only.` },
-        { role: 'user', content: request.task ? `Task: ${request.task}` : 'Provide a draft analytical summary.' },
+        { role: 'user', content: imageDataUrl
+          ? [{ type: 'text', text: task }, { type: 'image_url', image_url: { url: imageDataUrl } }]
+          : task },
       ],
     },
     'AI destination',
@@ -105,9 +109,12 @@ async function openAiCompatibleAdapter(
   };
 }
 
-export async function invokeAiGateway(access: AccessContext, input: unknown): Promise<AiInvokeResult> {
+export async function invokeAiGateway(access: AccessContext, input: unknown, imageDataUrl?: string): Promise<AiInvokeResult> {
   requirePermission(access, 'ai.invoke');
   const request = validate(input);
+  if (imageDataUrl && request.role !== 'VISION_MODEL') {
+    throw policyDenied('Images require the vision role.');
+  }
 
   // Policy: fail-closed. No matching row (org × classification × role × dest) = deny.
   const matchedPolicy = aiPolicyStore.match({
@@ -153,7 +160,7 @@ export async function invokeAiGateway(access: AccessContext, input: unknown): Pr
   }
 
   const started = Date.now();
-  const { output, adapter, usage } = await openAiCompatibleAdapter(request, config);
+  const { output, adapter, usage } = await openAiCompatibleAdapter(request, config, imageDataUrl);
   const latency_ms = Math.max(0, Date.now() - started);
 
   return {
