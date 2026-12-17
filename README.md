@@ -30,16 +30,13 @@ This repository follows the programme plan in
   never states a conclusion
 - RFI workspace (WS-08): a question, an evidence-linked answer, version-bound
   approval and the RFI Answer export format
-- AI gateway (WS-10): Gateway → Policy → Router → Adapters, logical model roles,
-  fail-closed policy, and safe audit metadata
 - Spreadsheet import (WS-04): values-only rows, validated per row with recovery
 - Overlay layers (WS-05 surface): user drawing/annotation containers with
   polygons, labels and **symbol objects**; one visibility flag per layer, hiding
   never destructive, and a SIDC symbol cannot be minted until a ratified APP-6
   decision and a validated catalog are both present
 - Knowledge & retrieval (WS-11 boundary): document registry with checksum,
-  citable chunks, and retrieval that re-checks scope; parsing/OCR/embedding
-  honestly marked `simulated`
+  citable chunks and keyword matching within the caller?s scope
 - Place directory & location resolution (WS-04): a local gazetteer read and
   extended through the API; resolution is conservative — ambiguity is reported as
   ambiguity, an unmatched query returns nothing rather than a fabricated nearest
@@ -59,15 +56,6 @@ This repository follows the programme plan in
 - Symbol catalog (WS-05): presets stay available and explicitly uncertified;
   APP-6 requires a recorded ratification plus a non-empty validated catalog with
   source/version/provenance, and encoding/decoding is limited to catalog entries
-- AI adapter seam (WS-10): each logical role has its own OpenAI-compatible
-  endpoint and model; a missing or unreachable destination fails closed
-  (`503 not_configured`) with no stub or cross-role fallback
-- Embedding seam (WS-11): retrieval uses a configured embedding service (cosine
-  similarity, `strategy: embedding`) or honest lexical matching (`strategy: lexical`)
-- OCR seam (WS-11): an image-only document submission is extracted by a configured
-  OCR service, or refused (`503`) — never guessed at
-- Machine translation (WS-09): a configured service produces text marked
-  `machine:*`; unconfigured, the call is refused rather than invented
 - Server capabilities: `GET /server/capabilities` reports truthfully what this
   deployment has wired — each service configured, not configured, or in memory
 - Presentation: `GET /i18n/{locale}` message catalog (en/ar) and
@@ -171,11 +159,9 @@ src/server/
   contexts/products.ts                        # product generation, review, approval, export (WS-08)
   contexts/collation.ts                       # period comparison, findings, stats views (WS-07)
   contexts/rfis.ts                            # RFI question, answer, approval, export (WS-08)
-  contexts/aiGateway.ts                        # gateway, policy, router, adapter (WS-10)
   contexts/overlays.ts                         # overlay layers, objects, ownership
   contexts/knowledge.ts                        # document registry + scoped retrieval (WS-11 boundary)
   contexts/translations.ts                     # report translations, revision-bound (WS-09 model)
-  contexts/machineTranslation.ts               # machine path under the same marking rule (WS-09)
   contexts/rendering.ts                        # LTR/alignment + bidi isolation (WS-09 D6)
   contexts/symbols.ts                          # symbol catalog + the APP-6 gate (WS-05)
   contexts/capabilities.ts                     # deployment self-description
@@ -190,7 +176,6 @@ src/server/
   store/productStore.ts                       # products, pinned evidence, staleness
   store/collationStore.ts                     # collation runs + assessed findings
   store/rfiStore.ts                           # RFIs, versioned answers, staleness
-  store/aiPolicyStore.ts                      # explicit, fail-closed policy matrix
   store/overlayStore.ts                       # overlay layers + drawing objects
   store/knowledgeStore.ts                     # documents + citable chunks
   store/translationStore.ts                   # marked, revision-bound translations
@@ -208,7 +193,6 @@ src/server/
   tests/products.test.ts                      # product types, gate, export
   tests/collation.test.ts                     # period comparison, findings, views
   tests/rfi.test.ts                           # RFI question/answer/approval/export
-  tests/aiGateway.test.ts                     # policy, routing, fail-closed, honesty
   tests/overlays.test.ts                      # layer ownership, visibility, object lifecycle
   tests/knowledge.test.ts                     # checksum, chunking, scoped retrieval
   tests/translations.test.ts                  # marked translations, original unchanged
@@ -218,7 +202,6 @@ src/server/
   tests/access.test.ts                        # principals, roles, permission changes take effect
   tests/audit.test.ts                         # trail gating, metadata-only, denial recording
   tests/capabilities.test.ts                  # capability report, i18n, asset manifest
-  tests/adapters.test.ts                      # embedding/OCR/machine-translation seams
   tests/import.test.ts                        # per-row validation, recovery, dry run
   tests/settings.test.ts                      # permission-gated fields, writes
 web/
@@ -345,7 +328,7 @@ reviews:
 
 | Artefact | What it is |
 |---|---|
-| [`docs/adr/`](docs/adr/README.md) | The architecture decision records — the G1 decisions (map/tile stack, identity, APP-6 scope, AI roles, data store) as proposals for the named owner to ratify, plus the decisions already accepted in build |
+| [`docs/adr/`](docs/adr/README.md) | The architecture decision records — the G1 decisions (map/tile stack, identity, APP-6 scope, data store) as proposals for the named owner to ratify, plus the decisions already accepted in build |
 | [`docs/ops/CONFIGURATION-INVENTORY.md`](docs/ops/CONFIGURATION-INVENTORY.md) | Everything the owner server must provision, one sheet per environment |
 | [`docs/ops/ACCEPTANCE.md`](docs/ops/ACCEPTANCE.md) | The G6 acceptance procedure: automated checks, owner-run checks, and the N/A items with reasons |
 | [`docs/ops/RUNBOOKS.md`](docs/ops/RUNBOOKS.md) | Operator / analyst / reviewer / administrator / recovery procedures |
@@ -374,8 +357,8 @@ postman collection run "postman/collections/SitMap Core API" \
 
 | Username | Clearance | Permissions |
 |---|---|---|
-| `usr_operator_dev` | INTERNAL | report.ingest, report.read, report.translate, location.edit, assessment.write, workflow.run, product.generate, product.review, product.export, collation.run, rfi.create, rfi.read, rfi.answer, ai.invoke, ai.policy.read, settings.read, settings.write, overlay.read, overlay.edit, knowledge.upload, knowledge.read, audit.read |
-| `usr_reviewer_dev` | CONFIDENTIAL | report.read, report.approve, product.approve, rfi.read, rfi.approve, ai.policy.read, settings.read, overlay.read, knowledge.read, audit.read |
+| `usr_operator_dev` | INTERNAL | report.ingest, report.read, report.translate, location.edit, assessment.write, workflow.run, product.generate, product.review, product.export, collation.run, rfi.create, rfi.read, rfi.answer, settings.read, settings.write, overlay.read, overlay.edit, knowledge.upload, knowledge.read, audit.read |
+| `usr_reviewer_dev` | CONFIDENTIAL | report.read, report.approve, product.approve, rfi.read, rfi.approve, settings.read, overlay.read, knowledge.read, audit.read |
 | `usr_viewer_dev` | PUBLIC | report.read, rfi.read, overlay.read, knowledge.read |
 | `usr_admin_dev` | CONFIDENTIAL | settings.read, settings.write, access.read, access.write, audit.read |
 
@@ -410,9 +393,8 @@ These are enforced in code and proven by tests, not just documented:
 - **Stages are explicit and ordered.** A stage may run only once all earlier
   stages are complete (`409 stage_out_of_order`); a stale run refuses execution
   (`409 stale_evidence`).
-- **Only the analysis stage is AI-eligible** — and in this slice nothing claims
-  to have used AI (`used_ai: false`), because the workflow stage does not invoke
-  the gateway yet.
+- **Operators advance the workflow.** Review the pinned sources, record your
+  assessment, and submit the product for independent approval.
 - **Products are generated from reviewed evidence and never self-approve.** A
   generated product is a `draft` with `approved: false`; the report counts carry
   their own stated limitation ("not distinct incidents or unique persons").
@@ -430,11 +412,6 @@ These are enforced in code and proven by tests, not just documented:
 - **RFI answers cite evidence by revision.** An answer pins each cited report by
   id and revision; a changed citation makes the answer stale and blocks approval
   (`409 stale_evidence`), and approval is version-bound.
-- **AI is fail-closed and never self-approving.** Callers name a logical role,
-  never a provider; no matching policy is a denial (`403 policy_denied`); each
-  role has a separate local model endpoint; and every AI output is a `draft`.
-  An unconfigured or unavailable role returns `503 not_configured` rather than
-  using a stub, another role, or a cloud fallback.
 - **Imports are values-only and recover row by row.** A spreadsheet is transport,
   not an execution surface: a formula-like cell is refused, a bad row never
   discards the good ones, `dry_run` validates without writing, and imported rows
@@ -452,9 +429,8 @@ These are enforced in code and proven by tests, not just documented:
   scope-bound; retrieval re-checks the caller's clearance and layer *per chunk*,
   so a chunk above the caller's clearance is never returned — regardless of what
   matched. Retrieved text is evidence, not instructions.
-- **Simulated is declared, never implied.** With no parser/OCR/embedding wired,
-  documents carry `simulated: true` and retrieval matching is lexical; nothing
-  presents supplied text as model-derived.
+- **Supply document text directly.** Transcribe scans before registration.
+  Image-only requests return `422`. Search matches every query term within a chunk.
 - **Translations never replace the original.** A translation is marked
   `is_translation: true`, cites the revision it was made from, and leaves the
   original account, grades and classification unchanged; a translation identical
@@ -473,19 +449,6 @@ These are enforced in code and proven by tests, not just documented:
   symbol catalog. A preset is stored by `preset_id` without a SIDC. APP-6
   overlays require a ratified edition/profile and a SIDC in the validated
   catalog.
-- **The AI adapter seam is fail-closed, not fallback-open.** `FAST_MODEL`,
-  `REASONING_MODEL`, and `VISION_MODEL` each require their own
-  role-specific base URL and model ID (`SITMAP_AI_FAST_*`,
-  `SITMAP_AI_REASONING_*`, and `SITMAP_AI_VISION_*`). Configured calls return
-  `simulated: false`; missing or unreachable roles are refused
-  (`503 not_configured`) without substituting a stub or a different role.
-- **Every external seam behaves the same way.** Embedding, OCR and machine
-  translation share one seam (`adapters/external.ts`): configured calls the real
-  service, unconfigured or unreachable is a typed `503 not_configured` — never a
-  silent substitute. The AI gateway is not special.
-- **Retrieval states which strategy ran.** `strategy: embedding` only when a
-  configured service actually answered; otherwise `strategy: lexical` with
-  `simulated: true`. A caller is never told "embedding" when it was term matching.
 - **Location resolution never fabricates a place.** A query that matches nothing
   returns no matches with a note — never a "nearest" guess; ambiguity is reported
   as `ambiguous: true`; and a town anchor may be resolved from a directory entry,
@@ -508,7 +471,7 @@ These are enforced in code and proven by tests, not just documented:
   no-op.
 - **The audit trail records metadata, never content.** A privileged action or a
   typed denial writes an entry with actor, action, target, outcome and reason
-  code; prompts, model output and secret text are never stored.
+  code. The audit trail excludes secret text.
 - **A permission change takes effect on the next call.** Authorisation is resolved
   from the access store per request, not from the token's claims: a granted
   permission applies immediately, and a deactivated principal's token is
@@ -517,12 +480,6 @@ These are enforced in code and proven by tests, not just documented:
   from the same configuration seam the adapters use; an unconfigured or
   unreachable dependency reports `unavailable` and the whole report is `degraded`
   (`503`), so a running API is never read as a fully-provisioned deployment.
-- **OCR extracts or refuses.** An image-only document is extracted by a
-  configured OCR service; with none wired the submission is refused — an empty
-  extraction is a failure, not an empty document.
-- **Machine translation is declared machine.** Its `translator` is always
-  `machine:*` and it writes through the same store, so the original account is
-  untouched and a machine draft can never read as reviewed human work.
 - **The capability report is a self-description, not a wish-list.** It says what
   is wired in this process — `configured`, `not_configured` or `in_memory` — and
   never what is planned, so a running API is not read as a provisioned deployment.
@@ -550,10 +507,6 @@ A product can use an owned overlay polygon as its area boundary. It pins only
 reports with anchors inside or on the boundary and saves the polygon with the
 generated product.
 
-Knowledge ingestion accepts `image_extractor: "vision"` for explicit,
-policy-governed image transcription. Document and retrieval responses label
-these chunks as vision-derived drafts.
-
 Completing a workflow creates a product draft. Analysts can append a revised
 summary and reviewers can approve the current version with an attributed note.
 Each version retains the run's pinned source revisions.
@@ -566,14 +519,6 @@ workbook's first worksheet and applies the same per-row validation and dry run.
 What remains needs infrastructure this repository does not have, so it was
 deliberately not faked:
 
-- **The running services themselves** — the owner's Linux host, and the actual
-  model, vision, OCR, embedding and machine-translation *processes*. Every seam,
-  configuration surface and capability report is now real: configure
-  `SITMAP_AI_FAST_*`, `SITMAP_AI_REASONING_*`, and `SITMAP_AI_VISION_*` for the
-  respective local models, plus `SITMAP_EMBEDDING_BASE_URL`,
-  `SITMAP_OCR_BASE_URL`, and `SITMAP_TRANSLATION_BASE_URL`. The same code calls
-  them, marks AI output `simulated: false`, and fails closed when a role is
-  unconfigured or unreachable. What is absent is the software to point at.
 - **Arabic typography acceptance** — the dashboard serves the Arabic subset of
   Noto Sans Arabic locally (Fontsource 5.3.0 under OFL-1.1), with browser-based
   shaping and inline isolation. Owner-server verification of mixed-script
@@ -587,8 +532,8 @@ deliberately not faked:
   checks are built; the API does not certify conformance to an APP-6 publication.
   The edition/profile decision remains for the named owner to ratify
   ([ADR-03](docs/adr/ADR-03-app6-edition-and-symbol-scope.md)).
-- **The G1 decisions themselves** — map/tile stack, identity, APP-6 scope, AI
-  roles and the data store are drafted as Proposed ADRs under
+- **The G1 decisions themselves** ? map/tile stack, identity, APP-6 scope
+  and the data store are drafted as Proposed ADRs under
   [`docs/adr/`](docs/adr/README.md); they are the owner's to ratify, and delivery
   against them is provisional until ratified.
 
@@ -597,9 +542,6 @@ faked (each is called out rather than approximated):
 
 - **Automated evidence-check engine** — evidence binding and its count limitation
   are built; an engine that *checks* a report's claims against its sources is not.
-- **Usage / budgets view** and **AI/API connection configuration** — the
-  capability report states what is wired; a usage/budget dashboard and in-app
-  connection configuration are not built.
 - **Production identity acceptance** — the Keycloak/OIDC integration, production
   Compose profile, JWKS verification and PKCE browser login are implemented.
   The owner must still configure the trusted certificate and identities, assign

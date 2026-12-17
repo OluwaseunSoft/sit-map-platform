@@ -14,13 +14,12 @@ request:
     content: |-
       {
         "title": "string",
-        "classification": "INTERNAL",
+        "classification": "CONFIDENTIAL",
         "layer": "string",
         "checksum": "string",
-        "media_type": "string",
         "text": "string",
-        "image_base64": "string",
-        "chunk_size": 9068
+        "media_type": "string",
+        "chunk_size": 484
       }
 response:
   statusCode: 409
@@ -31,10 +30,10 @@ response:
     type: json
     content: |-
       {
-        "type": "http://HrfTXwputwVEHYQVrSNKABSEzmoF.aqxS",
+        "type": "https://HtduYlSTRLgLWSzgFeApEORvhwbr.wcpoP8cl+rIhlNaScyKOEfL6HFdrA05zhjAwCof",
         "title": "string",
-        "status": 5692,
-        "code": "stage_not_retryable",
+        "status": 6813,
+        "code": "rate_limited",
         "detail": "string",
         "errors": [
           {

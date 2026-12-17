@@ -2,7 +2,6 @@ import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import type { AddressInfo } from 'node:net';
 import { createApp } from '../http/server.ts';
-import { AI_ROLE_ENV } from '../adapters/external.ts';
 
 let base: string;
 let server: ReturnType<typeof createApp>;
@@ -42,17 +41,10 @@ test('capabilities report every service as an explicit state, never implied', as
 
   const keys = body.capabilities.map((c: { key: string }) => c.key).sort();
   for (const key of [
-    'ai_gateway',
-    'ai_fast_model',
-    'ai_reasoning_model',
-    'ai_vision_model',
     'datastore',
-    'embedding',
     'fonts',
     'identity',
     'map_tiles',
-    'ocr',
-    'translation',
   ]) {
     assert.ok(keys.includes(key), `capability ${key} must be reported`);
   }
@@ -60,42 +52,6 @@ test('capabilities report every service as an explicit state, never implied', as
     assert.ok(['configured', 'not_configured', 'in_memory'].includes(cap.state));
     assert.equal(typeof cap.external, 'boolean');
     assert.ok(cap.detail.length > 0, 'every capability explains its state');
-  }
-});
-
-test('with no role destinations configured, the gateway and each role fail closed', async () => {
-  const token = await login('usr_operator_dev');
-  const body = await (await caps(token)).json();
-  const byKey = Object.fromEntries(body.capabilities.map((c: { key: string }) => [c.key, c]));
-  assert.equal(byKey.ai_gateway.state, 'not_configured');
-  assert.equal(byKey.ai_fast_model.state, 'not_configured');
-  assert.equal(byKey.ai_reasoning_model.state, 'not_configured');
-  assert.equal(byKey.ai_vision_model.state, 'not_configured');
-  assert.equal(byKey.embedding.state, 'not_configured');
-  assert.equal(byKey.ocr.state, 'not_configured');
-  assert.equal(byKey.translation.state, 'not_configured');
-});
-
-test('a partially configured role is reported without implying the others are ready', async () => {
-  const token = await login('usr_operator_dev');
-  const names = Object.values(AI_ROLE_ENV).flatMap(({ url, key, model }) => [url, key, model]);
-  const previous = new Map(names.map((name) => [name, process.env[name]]));
-  for (const name of names) delete process.env[name];
-  process.env.SITMAP_AI_FAST_BASE_URL = 'http://127.0.0.1:11434/v1';
-  process.env.SITMAP_AI_FAST_MODEL = 'fast-model';
-  try {
-    const body = await (await caps(token)).json();
-    const byKey = Object.fromEntries(body.capabilities.map((c: { key: string }) => [c.key, c]));
-    assert.equal(byKey.ai_gateway.state, 'not_configured');
-    assert.equal(byKey.ai_fast_model.state, 'configured');
-    assert.equal(byKey.ai_reasoning_model.state, 'not_configured');
-    assert.equal(byKey.ai_vision_model.state, 'not_configured');
-  } finally {
-    for (const name of names) {
-      const value = previous.get(name);
-      if (value === undefined) delete process.env[name];
-      else process.env[name] = value;
-    }
   }
 });
 

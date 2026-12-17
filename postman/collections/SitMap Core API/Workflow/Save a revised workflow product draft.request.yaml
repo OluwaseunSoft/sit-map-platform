@@ -1,23 +1,26 @@
 $kind: http-request
-name: Save a revised workflow product draft
-url: "{{baseUrl}}/workflow-runs/{{runId}}/product/revisions"
+description: A completed, fresh run starts with draft version 1. Supply the current version and a revised summary to append an unapproved version.
+url: "{{baseUrl}}/workflow-runs/:runId/product/revisions"
 method: POST
 headers:
   Content-Type: application/json
+  Accept: application/json
+pathVariables:
+  - key: runId
+    value: run_01f1c4d90ab34e21b7c8d9f0
+    disabled: false
+    description: (Required) Identifier of a controlled workflow run.
 body:
   type: json
   content: |-
-    {"version":1,"summary":"Reviewed draft narrative."}
+    {
+      "version": 5138,
+      "summary": "string"
+    }
 auth:
   type: bearer
   credentials:
     token: "{{bearerToken}}"
-order: 5000
-scripts:
-  - type: afterResponse
-    language: text/javascript
-    code: |-
-      pm.test('incomplete workflow has no product to revise', () => {
-        pm.response.to.have.status(409);
-        pm.expect(pm.response.json().code).to.eql('conflict');
-      });
+settings: {}
+examples: ./.resources/Save a revised workflow product draft.resources/examples
+order: 4000

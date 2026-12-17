@@ -105,7 +105,9 @@ async function main() {
           place_name: 'Ajdabiya',
           country: 'Libya',
           precision_m: 5000,
-          basis_note: 'Town name only in the source; no coordinates given. Provisional town anchor.',
+          latitude: 30.755,
+          longitude: 20.226,
+          basis_note: 'Approximate exercise town centre only. The exact site is unknown.',
         },
       },
     });
@@ -528,30 +530,6 @@ async function main() {
     return { summary: `status ${r.status}, approved_by ${r.answer.approved_by}` };
   });
 
-  // ---- 9. AI gateway (operator, WS-10) ------------------------------------
-  console.log('\n9. AI gateway — as operator (ai.invoke)');
-
-  await step('invoke FAST_MODEL for INTERNAL (permitted by an explicit policy row)', async () => {
-    const res = await call('POST', '/ai/gateway/invoke', {
-      token: operator,
-      body: { role: 'FAST_MODEL', classification: 'INTERNAL', task: 'analysis' },
-    });
-    if (res.status === 503 && res.body.code === 'not_configured') {
-      return { summary: 'refused with not_configured; no model is configured for FAST_MODEL' };
-    }
-    const r = expect(res, 200, 'AI invoke');
-    return { summary: `destination ${r.destination_id}, draft ${r.draft}, simulated ${r.simulated}` };
-  });
-
-  await step('invoke VISION_MODEL for CONFIDENTIAL (expect 403 policy_denied — fail-closed)', async () => {
-    const res = await call('POST', '/ai/gateway/invoke', {
-      token: operator,
-      body: { role: 'VISION_MODEL', classification: 'CONFIDENTIAL', task: 'analysis' },
-    });
-    expect(res, 403, 'AI deny');
-    return { summary: `refused with code ${res.body.code}` };
-  });
-
   // ---- 10. Overlay layers (operator, map surface) -------------------------
   console.log('\n10. Overlay layers — as operator (overlay.edit)');
 
@@ -697,15 +675,6 @@ async function main() {
     return { summary: `ar/${cat.base_direction}, locales ${res.locales.join('/')}, tiles ${res.map_tiles_url ?? 'not configured'}` };
   });
 
-  await step('machine translation is refused when unconfigured (expect 503)', async () => {
-    const res = await call('POST', `/reports/${reportA.id}/translations/machine`, {
-      token: operator,
-      body: { language: 'ar' },
-    });
-    expect(res, 503, 'machine translation');
-    return { summary: `refused with code ${res.body.code} (no service invented)` };
-  });
-
   // ---- 13. Knowledge & retrieval (operator, WS-11 boundary) ---------------
   console.log('\n13. Knowledge & retrieval — as operator (knowledge.upload/read)');
 
@@ -731,7 +700,7 @@ async function main() {
       200,
       'retrieval',
     );
-    return { summary: `${doc.id} (${doc.chunks.length} chunks), ${retrieved.chunks.length} retrieved, strategy ${retrieved.strategy}, simulated ${retrieved.simulated}` };
+    return { summary: `${doc.id} (${doc.chunks.length} chunks), ${retrieved.chunks.length} retrieved, strategy ${retrieved.strategy}` };
   });
 
   await step('the viewer retrieves the same query (PUBLIC cannot see an INTERNAL doc)', async () => {

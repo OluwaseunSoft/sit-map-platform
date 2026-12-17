@@ -111,7 +111,7 @@ test('stages must run in order', async () => {
   assert.equal((await res.json()).code, 'stage_out_of_order');
 });
 
-test('a stage saves its output and provenance; only analysis is AI-eligible', async () => {
+test('a stage saves its output and provenance', async () => {
   const token = await login('usr_operator_dev');
   const src = await makeReport(token);
   const run = await makeRun(token, [src.id]);
@@ -121,7 +121,6 @@ test('a stage saves its output and provenance; only analysis is AI-eligible', as
   const body = await res.json();
   const stage = body.stages.find((s: { stage_id: string }) => s.stage_id === 'source_preservation');
   assert.equal(stage.status, 'complete');
-  assert.equal(stage.output.used_ai, false);
   assert.equal(stage.attempts.length, 1);
   assert.equal(stage.attempts[0].outcome, 'success');
 });
@@ -140,9 +139,8 @@ test('running every stage in order completes the run', async () => {
   }
   assert.equal(last.status, 'complete');
   assert.equal(last.stages.every((s: { status: string }) => s.status === 'complete'), true);
-  // analysis must still never claim AI until WS-10 is wired
   const analysis = last.stages.find((s: { stage_id: string }) => s.stage_id === 'analysis');
-  assert.equal(analysis.output.used_ai, false);
+  assert.match(analysis.output.summary, /Review the pinned reports/);
   assert.equal(last.product_versions[0].version, 1);
   assert.match(last.product_versions[0].summary, /pinned source/);
 
@@ -204,7 +202,7 @@ test('the store marks a temporary failure retryable and a permanent one not retr
   const run = store.create('t', [{ report_id: 'rep_000000000000000000000001', revision: 1 }]);
 
   const failedTemp = store.executeStage(run.id, 'source_preservation', () => ({
-    output: { summary: '', produced_at: new Date().toISOString(), used_ai: false },
+    output: { summary: '', produced_at: new Date().toISOString() },
     outcome: 'temporary_failure',
     error: 'Transient upstream timeout.',
   }))!;
@@ -215,7 +213,7 @@ test('the store marks a temporary failure retryable and a permanent one not retr
 
   // A retry succeeds and clears the retryable marker.
   const retried = store.executeStage(run.id, 'source_preservation', () => ({
-    output: { summary: 'ok', produced_at: new Date().toISOString(), used_ai: false },
+    output: { summary: 'ok', produced_at: new Date().toISOString() },
     outcome: 'success',
   }))!;
   assert.equal(retried.stages[0].status, 'complete');
@@ -225,7 +223,7 @@ test('the store marks a temporary failure retryable and a permanent one not retr
   // A permanent failure is recorded as non-retryable.
   const permRun = store.create('p', [{ report_id: 'rep_000000000000000000000002', revision: 1 }]);
   const perm = store.executeStage(permRun.id, 'field_extraction', () => ({
-    output: { summary: '', produced_at: new Date().toISOString(), used_ai: false },
+    output: { summary: '', produced_at: new Date().toISOString() },
     outcome: 'permanent_failure',
     error: 'Malformed source.',
   }))!;

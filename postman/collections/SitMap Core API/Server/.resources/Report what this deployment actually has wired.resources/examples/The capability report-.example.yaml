@@ -24,21 +24,21 @@ response:
         "server": {
           "api_version": "string",
           "node_version": "string",
-          "uptime_seconds": 9
+          "uptime_seconds": 4754
         },
         "capabilities": [
           {
             "key": "string",
             "purpose": "string",
-            "state": "in_memory",
-            "external": true,
+            "state": "configured",
+            "external": false,
             "detail": "string"
           },
           {
             "key": "string",
             "purpose": "string",
-            "state": "configured",
-            "external": false,
+            "state": "in_memory",
+            "external": true,
             "detail": "string"
           }
         ],

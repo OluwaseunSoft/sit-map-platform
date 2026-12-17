@@ -1,7 +1,7 @@
 $kind: http-example
 name: No valid session.
 request:
-  url: "{{baseUrl}}/ai/gateway/invoke"
+  url: "{{baseUrl}}/workflow-runs/:runId/product/approval"
   method: POST
   headers:
     - key: Authorization
@@ -9,15 +9,17 @@ request:
       description: "Added as a part of security scheme: bearer"
     - key: Accept
       value: application/json
+  pathVariables:
+    - key: runId
+      value: run_01f1c4d90ab34e21b7c8d9f0
+      disabled: false
+      description: (Required) Identifier of a controlled workflow run.
   body:
     type: json
     content: |-
       {
-        "role": "VISION_MODEL",
-        "classification": "CONFIDENTIAL",
-        "task": "string",
-        "destination_id": "string",
-        "prompt_digest": "string"
+        "version": 64,
+        "note": "string"
       }
 response:
   statusCode: 401

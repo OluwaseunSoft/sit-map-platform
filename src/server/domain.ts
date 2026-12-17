@@ -125,7 +125,6 @@ export type ProblemCode =
   | 'permission_denied'
   | 'classification_denied'
   | 'layer_scope_denied'
-  | 'policy_denied'
   | 'not_configured'
   | 'not_found'
   | 'duplicate_report'
@@ -221,9 +220,6 @@ export const STAGE_ORDER = [
 
 export type StageId = (typeof STAGE_ORDER)[number];
 
-/** Only this stage may optionally use AI. */
-export const AI_ELIGIBLE_STAGES: readonly StageId[] = ['analysis'];
-
 export type StageStatus = 'pending' | 'running' | 'complete' | 'failed';
 export type RunStatus = 'pending' | 'in_progress' | 'complete' | 'failed';
 
@@ -235,7 +231,6 @@ export interface PinnedSource {
 export interface StageOutput {
   summary: string;
   produced_at: string;
-  used_ai: boolean;
   data?: Record<string, unknown>;
 }
 
@@ -652,58 +647,6 @@ export interface Rfi {
 }
 
 // ---------------------------------------------------------------------------
-// AI gateway (WS-10) — Gateway → Policy → Router → Adapters. Fail-closed.
-// ---------------------------------------------------------------------------
-
-/** Logical model roles. Business logic never names a concrete provider. */
-export const AI_MODEL_ROLES = ['FAST_MODEL', 'REASONING_MODEL', 'VISION_MODEL'] as const;
-export type AiModelRole = (typeof AI_MODEL_ROLES)[number];
-
-export type AiDestinationKind = 'local' | 'cloud';
-
-export interface AiInvokeRequest {
-  role: AiModelRole;
-  classification: Classification;
-  task?: string;
-  destination_id?: string;
-  prompt_digest?: string;
-}
-
-export interface AiUsage {
-  input_tokens: number;
-  output_tokens: number;
-}
-
-export interface AiInvokeResult {
-  id: string;
-  role: AiModelRole;
-  draft: true;
-  simulated: boolean;
-  adapter: string;
-  destination_id: string;
-  destination_kind: AiDestinationKind;
-  provider: string;
-  model: string;
-  output: string;
-  usage: AiUsage;
-  latency_ms: number;
-  created_at: string;
-}
-
-export interface AiPolicy {
-  id: string;
-  org_id: string;
-  classification: Classification;
-  role: AiModelRole;
-  destination_id: string;
-  destination_kind: AiDestinationKind;
-  provider: string;
-  model: string;
-  vision?: boolean;
-  restricted_cloud_authorized?: boolean;
-}
-
-// ---------------------------------------------------------------------------
 // Spreadsheet import (WS-04) — values-only rows, validated per row.
 // ---------------------------------------------------------------------------
 
@@ -738,7 +681,7 @@ export interface ReportImportResult {
 // Settings — configuration, never operational data.
 // ---------------------------------------------------------------------------
 
-export const SETTINGS_CATEGORIES = ['ai_policy_visibility', 'display', 'intake_rules'] as const;
+export const SETTINGS_CATEGORIES = ['display', 'intake_rules'] as const;
 export type SettingsCategory = (typeof SETTINGS_CATEGORIES)[number];
 
 export interface Settings {
@@ -826,8 +769,7 @@ export interface Document {
   layer: string;
   checksum: string;
   media_type?: string;
-  simulated: boolean;
-  extraction_method?: 'supplied' | 'ocr' | 'vision';
+  extraction_method?: 'supplied';
   chunks: DocumentChunk[];
   created_at: string;
 }
@@ -839,8 +781,6 @@ export interface DocumentCreate {
   checksum: string;
   media_type?: string;
   text: string;
-  image_base64?: string;
-  image_extractor?: 'ocr' | 'vision';
   chunk_size?: number;
 }
 
@@ -854,8 +794,6 @@ export interface RetrievalCitation {
 export interface RetrievedChunk {
   text: string;
   citation: RetrievalCitation;
-  /** Relevance score when embedding retrieval ran; lexical hits carry no score. */
-  score?: number;
 }
 
 export interface RetrieveRequest {
@@ -863,12 +801,10 @@ export interface RetrieveRequest {
   limit?: number;
 }
 
-export type RetrievalStrategy = 'lexical' | 'embedding';
+export type RetrievalStrategy = 'lexical';
 
 export interface RetrieveResult {
   query: string;
-  simulated: boolean;
-  /** Which retrieval actually ran. `embedding` only when a service is wired. */
   strategy: RetrievalStrategy;
   chunks: RetrievedChunk[];
 }
@@ -1053,7 +989,7 @@ export interface CatalogValidation {
 export type CapabilityState = 'configured' | 'not_configured' | 'in_memory';
 
 export interface Capability {
-  /** Stable key, e.g. `ai_gateway`, `embedding`, `map_tiles`. */
+  /** Stable key, e.g. `map_tiles`. */
   key: string;
   /** What this capability is for. */
   purpose: string;
@@ -1096,25 +1032,4 @@ export interface PresentationResources {
   /** Locales the server can serve a message catalog for. */
   locales: TranslationLanguage[];
   notes: string[];
-}
-
-// ---------------------------------------------------------------------------
-// Machine translation (WS-09) — declared, never mistaken for human review.
-// ---------------------------------------------------------------------------
-
-export interface MachineTranslationRequest {
-  language: TranslationLanguage;
-  /** Persist the produced translation as the report's translation for the language. */
-  store?: boolean;
-}
-
-export interface MachineTranslationResult {
-  report_id: string;
-  language: TranslationLanguage;
-  text: string;
-  is_translation: true;
-  /** Always machine-prefixed so a machine draft can never read as human work. */
-  translator: string;
-  simulated: boolean;
-  stored: boolean;
 }

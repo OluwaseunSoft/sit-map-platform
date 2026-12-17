@@ -26,82 +26,107 @@ response:
     type: json
     content: |-
       {
-        "id": "run_3c29116a73615588cc489517",
+        "id": "run_a87b6d736eac3957568e6421",
         "title": "string",
-        "status": "failed",
+        "status": "in_progress",
         "stages": [
           {
             "stage_id": "correlation",
-            "order": 5,
-            "status": "failed",
+            "order": 2,
+            "status": "pending",
             "attempts": [
               {
-                "attempt": 3903,
+                "attempt": 8844,
                 "outcome": "permanent_failure",
-                "at": "1980-03-11T06:41:37.468Z",
+                "at": "1972-08-28T11:24:47.575Z",
                 "error": "string"
               },
               {
-                "attempt": 1586,
-                "outcome": "success",
-                "at": "1971-11-13T15:48:44.421Z",
+                "attempt": 3866,
+                "outcome": "temporary_failure",
+                "at": "1997-04-14T19:50:15.808Z",
                 "error": "string"
               }
             ],
             "output": {
               "summary": "string",
-              "produced_at": "1993-11-11T02:57:56.386Z",
-              "used_ai": true,
+              "produced_at": "2009-05-30T22:24:04.712Z",
               "data": {
-                "key_0": "string",
-                "key_1": 2862.8404159098864
+                "key_0": false,
+                "key_1": false
               }
             },
             "last_error": "string",
             "retryable": false
           },
           {
-            "stage_id": "correlation",
-            "order": 6,
-            "status": "complete",
+            "stage_id": "analysis",
+            "order": 3,
+            "status": "running",
             "attempts": [
               {
-                "attempt": 2695,
-                "outcome": "temporary_failure",
-                "at": "2020-05-05T15:48:40.200Z",
+                "attempt": 7014,
+                "outcome": "permanent_failure",
+                "at": "1966-03-17T05:55:58.362Z",
                 "error": "string"
               },
               {
-                "attempt": 4937,
-                "outcome": "temporary_failure",
-                "at": "1981-12-08T23:46:23.184Z",
+                "attempt": 4246,
+                "outcome": "success",
+                "at": "1968-08-19T12:50:20.838Z",
                 "error": "string"
               }
             ],
             "output": {
               "summary": "string",
-              "produced_at": "2006-07-11T11:59:53.588Z",
-              "used_ai": false,
+              "produced_at": "1951-08-02T12:26:28.727Z",
               "data": {
-                "key_0": "string"
+                "key_0": 7448,
+                "key_1": "string",
+                "key_2": "string",
+                "key_3": true
               }
             },
             "last_error": "string",
-            "retryable": true
+            "retryable": false
           }
         ],
         "pinned_sources": [
           {
-            "report_id": "rep_63b47c33ef8cda9893a73c15",
-            "revision": 9174
+            "report_id": "rep_71c4f5976facb45a6d8d375a",
+            "revision": 3355
           },
           {
-            "report_id": "rep_5d7a62576f5be201c7a4369d",
-            "revision": 1144
+            "report_id": "rep_dc779044b34b6789aa92194b",
+            "revision": 4920
           }
         ],
         "stale": false,
-        "created_at": "2026-03-13T06:56:05.019Z",
+        "created_at": "2005-08-27T19:28:24.128Z",
+        "product_versions": [
+          {
+            "version": 3511,
+            "summary": "string",
+            "created_at": "2001-09-29T13:19:46.533Z",
+            "revised_by": "string",
+            "approval": {
+              "reviewer": "string",
+              "note": "string",
+              "approved_at": "1979-02-12T18:50:47.693Z"
+            }
+          },
+          {
+            "version": 1540,
+            "summary": "string",
+            "created_at": "2026-07-20T20:22:20.213Z",
+            "revised_by": "string",
+            "approval": {
+              "reviewer": "string",
+              "note": "string",
+              "approved_at": "1958-12-03T10:45:07.768Z"
+            }
+          }
+        ],
         "stale_reasons": [
           "string",
           "string"

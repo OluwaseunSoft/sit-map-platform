@@ -1,7 +1,7 @@
 $kind: http-request
 description: |
   Reports application liveness and the availability of required local
-  dependencies (data store, identity service, map tiles, AI gateway).
+  dependencies (data store, identity service, map tiles).
 
   The status is **derived** from the dependency states in the same
   response, never hard-coded: a dependency that is not configured on this
@@ -32,7 +32,7 @@ scripts:
 
       pm.test('all required local dependencies are reported', () => {
         const names = (body.dependencies || []).map(d => d.name).sort();
-        pm.expect(names).to.eql(['ai_gateway', 'datastore', 'identity', 'map_tiles']);
+        pm.expect(names).to.eql(['datastore', 'identity', 'map_tiles']);
       });
 
       pm.test('the health status is derived from the dependency states, not hard-coded', () => {

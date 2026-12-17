@@ -1,12 +1,12 @@
 $kind: http-request
 description: ""
-url: "{{baseUrl}}/products?type=incident_report&status=draft"
+url: "{{baseUrl}}/products?type=daily_sitrep&status=approved"
 method: GET
 headers:
   Accept: application/json
 queryParams:
-  type: incident_report
-  status: draft
+  type: daily_sitrep
+  status: approved
 auth:
   type: bearer
   credentials:

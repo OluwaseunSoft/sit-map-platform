@@ -1,0 +1,30 @@
+$kind: http-example
+name: The run is incomplete, its evidence is stale, or its current version has changed.
+request:
+  url: "{{baseUrl}}/workflow-runs/:runId/product/revisions"
+  method: POST
+  headers:
+    - key: Authorization
+      value: Bearer <token>
+      description: "Added as a part of security scheme: bearer"
+  pathVariables:
+    - key: runId
+      value: run_01f1c4d90ab34e21b7c8d9f0
+      disabled: false
+      description: (Required) Identifier of a controlled workflow run.
+  body:
+    type: json
+    content: |-
+      {
+        "version": 5138,
+        "summary": "string"
+      }
+response:
+  statusCode: 409
+  statusText: Conflict
+  headers:
+    Content-Type: text/plain
+  body:
+    type: text
+    content: ""
+order: 5000

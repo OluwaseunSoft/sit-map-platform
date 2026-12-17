@@ -4,13 +4,13 @@ description: |
   Lists reports within the caller's authorized scope. Results are filtered
   server-side by clearance and allowed layers; a caller never sees records
   outside their scope. Counts describe reports, not distinct incidents.
-url: "{{baseUrl}}/reports?status=assessed&layer=string&criticality=routine&anchor_kind=unplaced&q=string&limit=50&cursor=string"
+url: "{{baseUrl}}/reports?status=in_review&layer=string&criticality=priority&anchor_kind=exact&q=string&limit=50&cursor=string"
 method: GET
 headers:
   Accept: application/json
 queryParams:
   - key: status
-    value: assessed
+    value: in_review
     disabled: false
     description: Filter by register state.
   - key: layer
@@ -18,10 +18,10 @@ queryParams:
     disabled: false
     description: Filter by report-layer grouping.
   - key: criticality
-    value: routine
+    value: priority
     disabled: false
   - key: anchor_kind
-    value: unplaced
+    value: exact
     disabled: false
     description: Filter by location anchor kind.
   - key: q

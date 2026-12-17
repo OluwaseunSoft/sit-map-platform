@@ -6,4 +6,4 @@ description: |
   not role name. A change here takes effect on the affected principal's next
   call, because the server re-reads the authorisation store rather than
   trusting the token's claims.
-order: 16000
+order: 15000

@@ -10,6 +10,7 @@ auth:
   credentials:
     token: "{{revocationToken}}"
 settings: {}
+examples: ./.resources/Revoke a SitMap session.resources/examples
 order: 5000
 scripts:
   - type: beforeRequest

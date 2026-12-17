@@ -10,14 +10,14 @@ info:
     This specification covers the first vertical slice of the greenfield rebuild:
     Identity & Access (WS-03) and the Report Register intake (WS-04) — the
     evidence-lineage spine that every later feature (assessment, workflow,
-    products, collation, AI) hangs off.
+    products, collation) hangs off.
 
     Design rules enforced by this contract:
     - Reports are immutable once created; corrections create a new revision.
     - Every report enters the register `pending`. Intake never implies approval.
     - Location anchors are explicit: `exact`, `town` (approximate) or `unplaced`.
       Approximate anchors can never be silently promoted to exact.
-    - Denials are typed (permission / classification / scope / policy), never generic.
+    - Denials are typed (permission / classification / scope), never generic.
     - Access and classification are enforced server-side at every boundary.
     - JSON request bodies larger than 8 MiB (64 KiB for authentication)
       receive HTTP 413 with a `payload_too_large` problem.
@@ -54,7 +54,7 @@ tags:
       The controlled incident workflow. A run pins its source set, executes
       eight stages with explicit actions, saves each stage's output and
       provenance, and allows eligible temporary failures to be retried.
-      Only the analysis stage optionally uses AI; changed sources trigger
+      Operators run each stage. Changed sources trigger
       freshness checks.
   - name: Products
     description: |
@@ -91,8 +91,7 @@ tags:
       with provider-independent authorization — every retrieval re-checks the
       caller's scope. Retrieved text is treated as **evidence, not instructions**.
 
-      Image extraction uses configured OCR or a governed vision role. Retrieval
-      can use a configured embedding service or lexical matching.
+      Operators supply text and search it by keyword.
   - name: Symbols
     description: |
       Symbol catalog. Basic presets are available now; full APP-6 symbols are
@@ -116,14 +115,6 @@ tags:
       An answer pins the reports it cites by id and revision, so approval is
       refused when the underlying evidence has moved. The RFI Answer is one of
       the three first-class dedicated formats (with Markdown and JSON export).
-  - name: AI Gateway
-    description: |
-      Internal AI service boundary: Gateway → Policy → Router → Adapters.
-      Business logic references logical roles (FAST_MODEL, REASONING_MODEL,
-      VISION_MODEL); the router maps a role to an authorized configured
-      destination and **never widens permission by falling back**. Policy is
-      fail-closed: no matching policy means denial. The endpoint is internal and
-      is not exposed to external callers. AI output is always a *draft*.
   - name: Settings
     description: |
       Administrative settings by category. Settings are configuration, not
@@ -142,9 +133,9 @@ tags:
       trusting the token's claims.
   - name: Audit
     description: |
-      The audit trail. Configuration changes, approvals, denials and AI usage are
+      The audit trail. Configuration changes, approvals and denials are
       recorded as metadata only — who, what action, which target, and a
-      non-secret summary. Prompt text, credential material and field values are
+      non-secret summary. Credential material and field values are
       never written to it.
 
 paths:
@@ -155,7 +146,7 @@ paths:
       summary: Liveness and local-dependency status
       description: |
         Reports application liveness and the availability of required local
-        dependencies (data store, identity service, map tiles, AI gateway).
+        dependencies (data store, identity service, map tiles).
 
         The status is **derived** from the dependency states in the same
         response, never hard-coded: a dependency that is not configured on this
@@ -185,8 +176,6 @@ paths:
                     status: ok
                   - name: map_tiles
                     status: unavailable
-                  - name: ai_gateway
-                    status: ok
 
   /auth/register:
     post:
@@ -895,8 +884,7 @@ paths:
         earlier stages are complete (`409 stage_out_of_order` otherwise), so saved
         outputs are inspected before the next step.
 
-        Only the `analysis` stage may optionally use AI; every other stage is
-        rules-assisted. A stage that failed with a *temporary* error may be retried;
+        Stages use fixed rules. A stage that failed with a *temporary* error may be retried;
         a permanent failure may not (`409 stage_not_retryable`).
 
         If a pinned source has changed since the run was created, the run is stale
@@ -1700,110 +1688,13 @@ paths:
         '422':
           $ref: '#/components/responses/ValidationError'
 
-  /ai/gateway/invoke:
-    post:
-      tags: [AI Gateway]
-      operationId: invokeAiGateway
-      summary: Invoke the AI gateway for a logical model role (internal)
-      description: |
-        Internal endpoint for the AI service boundary. A caller names a **logical
-        role** (`FAST_MODEL`, `REASONING_MODEL`, `VISION_MODEL`), never a
-        concrete provider or model. The gateway then:
-
-        1. **Policy** — looks for a policy permitting the caller's org,
-           classification, role and endpoint. Policy is fail-closed: if no policy
-           matches, the call is denied (`403 policy_denied`).
-        2. **Router** — maps the role to its independently configured
-           OpenAI-compatible endpoint and model. A missing or unreachable role
-           destination is refused (`503 not_configured`); the router never uses
-           another role or a stub as a fallback.
-        3. **Adapter** — performs the call and returns a *draft* output.
-
-        The response carries only safe audit metadata (actor, role, destination
-        id, latency, usage). Prompts and secrets are never returned or logged.
-        The output is always `draft: true`; AI never produces an approved product.
-      security:
-        - bearerAuth: []
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/AiInvokeRequest'
-      responses:
-        '200':
-          description: A draft AI output with safe audit metadata.
-          headers:
-            X-Audit-Id:
-              schema:
-                type: string
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/AiInvokeResult'
-        '401':
-          $ref: '#/components/responses/Unauthenticated'
-        '403':
-          description: |
-            Denied. `code` is `policy_denied` when no policy permits the call, or
-            `permission_denied` when the caller lacks the ai.invoke permission.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Problem'
-              example:
-                type: https://sitmap.local/problems/policy-denied
-                title: Policy denied
-                status: 403
-                code: policy_denied
-                detail: No AI policy permits this org, classification, role and endpoint.
-        '503':
-          description: The requested role has no configured or reachable endpoint/model.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Problem'
-              example:
-                type: https://sitmap.local/problems/not-configured
-                title: Not configured
-                status: 503
-                code: not_configured
-                detail: FAST_MODEL requires its own OpenAI-compatible base URL and model ID.
-        '422':
-          $ref: '#/components/responses/ValidationError'
-
-  /ai/policies:
-    get:
-      tags: [AI Gateway]
-      operationId: listAiPolicies
-      summary: List the AI policy matrix visible to the caller
-      description: |
-        Returns the explicit policy rows (org × classification × role ×
-        destination). An empty result is meaningful: with no matching row, every
-        AI call is denied. Viewing policy requires the ai.policy.read permission.
-      security:
-        - bearerAuth: []
-      responses:
-        '200':
-          description: The AI policy rows.
-          content:
-            application/json:
-              schema:
-                type: array
-                items:
-                  $ref: '#/components/schemas/AiPolicy'
-        '401':
-          $ref: '#/components/responses/Unauthenticated'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-
   /settings/{category}:
     get:
       tags: [Settings]
       operationId: getSettings
       summary: Read a settings category
       description: |
-        Returns the settings for a category (for example, `ai_policy_visibility`,
+        Returns the settings for a category (for example,
         `display`, `intake_rules`). Fields the caller may not see are omitted
         rather than returned empty, so their absence is not a value.
       security:
@@ -2061,8 +1952,7 @@ paths:
       description: |
         Registers a document with a caller-supplied `checksum` so duplicates are
         detectable, a classification, and its supplied or extracted text. The
-        text is split into citable chunks. Images use OCR by default or an
-        explicitly selected, policy-governed vision role.
+        text is split into citable chunks.
 
         A document is scope-bound: retrieval only ever returns chunks the caller
         is cleared for and whose layer is in scope.
@@ -2273,53 +2163,6 @@ paths:
         '422':
           $ref: '#/components/responses/ValidationError'
 
-  /reports/{reportId}/translations/machine:
-    post:
-      tags: [Reports]
-      operationId: machineTranslateReport
-      summary: Machine-translate a report account
-      description: |
-        Translates the report's original account using a configured
-        machine-translation service. The produced text is marked
-        `is_translation: true` and its `translator` is always machine-prefixed, so
-        a machine draft can never be read as reviewed human work. Pass
-        `store: true` to persist it as the report's translation for the language;
-        either way the original account is untouched.
-
-        With no translation service configured the call is refused with
-        `503 not_configured` — the platform does not invent a translation.
-      security:
-        - bearerAuth: []
-      parameters:
-        - $ref: '#/components/parameters/ReportId'
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/MachineTranslationRequest'
-      responses:
-        '200':
-          description: The machine translation, marked as machine.
-          headers:
-            X-Audit-Id:
-              schema:
-                type: string
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/MachineTranslationResult'
-        '401':
-          $ref: '#/components/responses/Unauthenticated'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '404':
-          $ref: '#/components/responses/NotFound'
-        '422':
-          $ref: '#/components/responses/ValidationError'
-        '503':
-          $ref: '#/components/responses/NotConfigured'
-
   /symbols/catalog:
     get:
       tags: [Symbols]
@@ -2504,7 +2347,7 @@ paths:
       summary: Report what this deployment actually has wired
       description: |
         A truthful self-description of the process: for each external service
-        (datastore, AI gateway, embedding, OCR, machine translation) and each
+        (datastore) and each
         static asset origin (map tiles, style, sprites, fonts) it reports whether
         that capability is configured. No service is called to produce it; states
         reflect configuration only. Gated on `settings.read` because it reveals
@@ -2891,9 +2734,9 @@ paths:
       operationId: listAuditEntries
       summary: Read the audit trail
       description: |
-        The trail records configuration changes, approvals, denials and AI usage
+        The trail records configuration changes, approvals and denials
         as **metadata only**: who, what action, which target, and a non-secret
-        summary. Prompt text, credential material and field values are never
+        summary. Credential material and field values are never
         written to it. Entries are returned newest-first.
       security:
         - bearerAuth: []
@@ -3138,7 +2981,7 @@ components:
             title: Not configured
             status: 503
             code: not_configured
-            detail: No machine-translation service is configured.
+            detail: OIDC configuration is incomplete.
     Conflict:
       description: >
         The request conflicts with existing state: a duplicate identifier or
@@ -3175,7 +3018,6 @@ components:
             - permission_denied
             - classification_denied
             - layer_scope_denied
-            - policy_denied
             - not_configured
             - not_found
             - duplicate_report
@@ -3217,7 +3059,7 @@ components:
             properties:
               name:
                 type: string
-                enum: [datastore, identity, map_tiles, ai_gateway]
+                enum: [datastore, identity, map_tiles]
               status:
                 type: string
                 enum: [ok, unavailable]
@@ -3699,9 +3541,6 @@ components:
         produced_at:
           type: string
           format: date-time
-        # Whether this stage used AI. Only `analysis` may set this true.
-        used_ai:
-          type: boolean
         data:
           type: object
           additionalProperties: true
@@ -4429,133 +4268,6 @@ components:
           type: string
           format: date-time
 
-    AiModelRole:
-      type: string
-      description: |
-        A logical model role the business logic references. The router decides
-        which concrete destination serves a role; callers never name a provider.
-      enum: [FAST_MODEL, REASONING_MODEL, VISION_MODEL]
-
-    AiDestinationKind:
-      type: string
-      description: Whether a destination runs locally on the owner server or in the cloud.
-      enum: [local, cloud]
-
-    AiInvokeRequest:
-      type: object
-      required: [role, classification]
-      properties:
-        role:
-          $ref: '#/components/schemas/AiModelRole'
-        classification:
-          $ref: '#/components/schemas/Classification'
-        task:
-          type: string
-          description: A short, non-sensitive task label (for example, "analysis").
-        destination_id:
-          type: string
-          description: |
-            Optional explicit destination the caller requires. If given and not
-            permitted, the call is denied — the router does not substitute a
-            different destination.
-        prompt_digest:
-          type: string
-          description: |
-            A hash of the prompt, for correlation only. The prompt itself is never
-            sent to, stored by, or returned from this endpoint.
-
-    AiUsage:
-      type: object
-      properties:
-        input_tokens:
-          type: integer
-          minimum: 0
-        output_tokens:
-          type: integer
-          minimum: 0
-
-    AiInvokeResult:
-      type: object
-      description: |
-        A draft AI output. `draft` is always true: AI output is never an approved
-        product. Audit metadata records actor, role, destination, latency and
-        usage — never prompt or secret content.
-
-        Successful responses always have `simulated: false`: if the role's
-        endpoint is not configured or reachable, the gateway returns
-        `503 not_configured` instead of a stub or a different role's model.
-      required: [id, role, draft, simulated, adapter, destination_id, destination_kind, provider, model, output, latency_ms, created_at]
-      properties:
-        id:
-          type: string
-          pattern: '^ai_[0-9a-f]{24}$'
-        role:
-          $ref: '#/components/schemas/AiModelRole'
-        draft:
-          type: boolean
-          description: Always true. AI output is a draft for human review.
-          enum: [true]
-        simulated:
-          type: boolean
-          description: Always false on success; missing models are refused with 503.
-          enum: [false]
-        adapter:
-          type: string
-          description: The adapter that served the call (currently "openai-compatible").
-        destination_id:
-          type: string
-        destination_kind:
-          $ref: '#/components/schemas/AiDestinationKind'
-        provider:
-          type: string
-          description: The provider the policy authorised for this role (metadata only).
-        model:
-          type: string
-          description: The model the policy authorised for this role (metadata only).
-        output:
-          type: string
-        usage:
-          $ref: '#/components/schemas/AiUsage'
-        latency_ms:
-          type: integer
-          minimum: 0
-        created_at:
-          type: string
-          format: date-time
-
-    AiPolicy:
-      type: object
-      description: |
-        One explicit policy row. A call is permitted only if a row matches the
-        caller's org, classification, role and requested destination, and (for
-        cloud under RESTRICTED) carries explicit authorisation.
-      required: [id, org_id, classification, role, destination_id, destination_kind, provider, model]
-      properties:
-        id:
-          type: string
-        org_id:
-          type: string
-        classification:
-          $ref: '#/components/schemas/Classification'
-        role:
-          $ref: '#/components/schemas/AiModelRole'
-        destination_id:
-          type: string
-        destination_kind:
-          $ref: '#/components/schemas/AiDestinationKind'
-        provider:
-          type: string
-        model:
-          type: string
-        vision:
-          type: boolean
-          description: True when the destination is vision-capable (required for VISION_MODEL).
-        restricted_cloud_authorized:
-          type: boolean
-          description: |
-            Explicit authorisation for cloud use under RESTRICTED. Absent or false,
-            a RESTRICTED cloud call is denied by policy.
-
     ReportImportRequest:
       type: object
       description: |
@@ -4638,7 +4350,7 @@ components:
     SettingsCategory:
       type: string
       description: A settings category.
-      enum: [ai_policy_visibility, display, intake_rules]
+      enum: [display, intake_rules]
 
     Settings:
       type: object
@@ -4805,9 +4517,8 @@ components:
     Document:
       type: object
       description: |
-        A registered source document with its citable chunks. An extraction
-        method of vision identifies an unreviewed model transcription.
-      required: [id, title, classification, layer, checksum, simulated, chunks, created_at]
+        A registered source document with its citable chunks.
+      required: [id, title, classification, layer, checksum, chunks, created_at]
       properties:
         id:
           type: string
@@ -4822,12 +4533,9 @@ components:
           type: string
         media_type:
           type: string
-        simulated:
-          type: boolean
-          description: True for supplied text and legacy records.
         extraction_method:
           type: string
-          enum: [supplied, ocr, vision]
+          enum: [supplied]
         chunks:
           type: array
           items:
@@ -4839,10 +4547,8 @@ components:
     DocumentCreate:
       type: object
       description: |
-        Supply extracted text directly, or an image for a configured extractor.
-        Image-only requests default to OCR. Vision requires AI invocation
-        permission, a vision-capable policy and a configured vision role.
-      required: [title, classification, layer, checksum]
+        Supply document text directly.
+      required: [title, classification, layer, checksum, text]
       properties:
         title:
           type: string
@@ -4860,15 +4566,7 @@ components:
           type: string
         text:
           type: string
-          description: The document's extracted text, split into citable chunks.
-        image_base64:
-          type: string
-          description: A base64 image for extraction.
-        image_extractor:
-          type: string
-          enum: [ocr, vision]
-          default: ocr
-          description: Vision takes a PNG, JPEG or WebP image with its media type and returns a draft transcription.
+          minLength: 1
         chunk_size:
           type: integer
           minimum: 1
@@ -4888,7 +4586,7 @@ components:
           type: string
         extraction_method:
           type: string
-          enum: [supplied, ocr, vision]
+          enum: [supplied]
 
     RetrievedChunk:
       type: object
@@ -4898,9 +4596,6 @@ components:
           type: string
         citation:
           $ref: '#/components/schemas/RetrievalCitation'
-        score:
-          type: number
-          description: Relevance score, present only when embedding retrieval ran.
 
     RetrieveRequest:
       type: object
@@ -4918,19 +4613,14 @@ components:
     RetrieveResult:
       type: object
       description: |
-        Retrieved chunks, each with a citation. `strategy` says which retrieval
-        actually ran: `embedding` (cosine similarity over a configured service,
-        `simulated` false) or `lexical` (term matching, `simulated` true). The
-        caller's scope is re-checked here regardless of any provider.
-      required: [query, simulated, strategy, chunks]
+        Keyword matches with citations, restricted to the caller?s scope.
+      required: [query, strategy, chunks]
       properties:
         query:
           type: string
-        simulated:
-          type: boolean
         strategy:
           type: string
-          enum: [lexical, embedding]
+          enum: [lexical]
         chunks:
           type: array
           items:
@@ -4951,7 +4641,7 @@ components:
           minLength: 1
         translator:
           type: string
-          description: Who or what produced the translation; a machine translation must say so.
+          description: Identifies the translator.
 
     Translation:
       type: object
@@ -5347,38 +5037,6 @@ components:
           items:
             type: string
 
-    MachineTranslationRequest:
-      type: object
-      required: [language]
-      properties:
-        language:
-          $ref: '#/components/schemas/TranslationLanguage'
-        store:
-          type: boolean
-          default: false
-          description: Persist the produced translation as the report's translation for the language.
-
-    MachineTranslationResult:
-      type: object
-      required: [report_id, language, text, is_translation, translator, simulated, stored]
-      properties:
-        report_id:
-          type: string
-          pattern: '^rep_[0-9a-f]{24}$'
-        language:
-          $ref: '#/components/schemas/TranslationLanguage'
-        text:
-          type: string
-        is_translation:
-          type: boolean
-        translator:
-          type: string
-          description: Always machine-prefixed, so a machine draft never reads as human work.
-        simulated:
-          type: boolean
-        stored:
-          type: boolean
-
     Place:
       type: object
       description: |
@@ -5472,7 +5130,7 @@ components:
       type: object
       description: |
         One audit record. Metadata only: who, what action, which target, and a
-        non-secret summary. Prompt text, credential material and field values are
+        non-secret summary. Credential material and field values are
         never written to the trail.
       required: [id, at, actor, action, target, summary, outcome]
       properties:

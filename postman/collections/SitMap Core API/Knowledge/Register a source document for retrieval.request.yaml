@@ -2,8 +2,7 @@ $kind: http-request
 description: |
   Registers a document with a caller-supplied `checksum` so duplicates are
   detectable, a classification, and its supplied or extracted text. The
-  text is split into citable chunks. Images use OCR by default or an
-  explicitly selected, policy-governed vision role.
+  text is split into citable chunks.
 
   A document is scope-bound: retrieval only ever returns chunks the caller
   is cleared for and whose layer is in scope.
@@ -55,7 +54,6 @@ scripts:
       const body = pm.response.json();
 
       pm.test('the document records supplied text as its source', () => {
-        pm.expect(body.simulated).to.eql(true);
         pm.expect(body.extraction_method).to.eql('supplied');
       });
 

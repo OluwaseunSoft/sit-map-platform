@@ -14,13 +14,12 @@ request:
     content: |-
       {
         "title": "string",
-        "classification": "INTERNAL",
+        "classification": "CONFIDENTIAL",
         "layer": "string",
         "checksum": "string",
-        "media_type": "string",
         "text": "string",
-        "image_base64": "string",
-        "chunk_size": 9068
+        "media_type": "string",
+        "chunk_size": 484
       }
 response:
   statusCode: 401

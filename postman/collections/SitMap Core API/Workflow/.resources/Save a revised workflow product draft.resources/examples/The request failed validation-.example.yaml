@@ -1,7 +1,7 @@
 $kind: http-example
 name: The request failed validation.
 request:
-  url: "{{baseUrl}}/reports/:reportId/translations/machine"
+  url: "{{baseUrl}}/workflow-runs/:runId/product/revisions"
   method: POST
   headers:
     - key: Authorization
@@ -10,16 +10,16 @@ request:
     - key: Accept
       value: application/json
   pathVariables:
-    - key: reportId
-      value: rep_01f1c4d90ab34e21b7c8d9e0
+    - key: runId
+      value: run_01f1c4d90ab34e21b7c8d9f0
       disabled: false
-      description: (Required) Stable identifier of a report (not a revision).
+      description: (Required) Identifier of a controlled workflow run.
   body:
     type: json
     content: |-
       {
-        "language": "ar",
-        "store": false
+        "version": 5138,
+        "summary": "string"
       }
 response:
   statusCode: 422
@@ -42,4 +42,4 @@ response:
           }
         ]
       }
-order: 5000
+order: 6000

@@ -38,12 +38,6 @@ const CATEGORIES: Record<SettingsCategory, CategoryDef> = {
       default_classification: { requires: 'report.read', default: 'INTERNAL' },
     },
   },
-  ai_policy_visibility: {
-    fields: {
-      show_destinations: { requires: 'ai.policy.read', default: false },
-      show_model_names: { requires: 'ai.policy.read', default: false },
-    },
-  },
 };
 
 const REQUIRED_READ_PERMISSION = 'settings.read';

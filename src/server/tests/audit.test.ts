@@ -73,28 +73,6 @@ test('a privileged action writes an entry with metadata only', async () => {
   });
 });
 
-test('an AI invocation is audited as usage metadata, never prompt content', async () => {
-  const token = await login('usr_operator_dev');
-  const secret = 'A secret operational task string that must not be logged.';
-  const invoke = await fetch(`${base}/ai/gateway/invoke`, {
-    method: 'POST',
-    headers: auth(token),
-    body: JSON.stringify({ role: 'FAST_MODEL', classification: 'INTERNAL', task: secret }),
-  });
-  // The gateway may answer or refuse; either way no task text is stored.
-  assert.ok([200, 403, 503].includes(invoke.status));
-
-  const entries = await (
-    await fetch(`${base}/audit?action=ai.invoke`, { headers: { Authorization: `Bearer ${token}` } })
-  ).json();
-  if (entries.length > 0) {
-    for (const e of entries) {
-      assert.doesNotMatch(JSON.stringify(e), /secret operational task/i);
-      assert.equal(e.prompt, undefined);
-    }
-  }
-});
-
 test('a denied action is recorded with its stable reason code', async () => {
   const viewerToken = await login('usr_viewer_dev');
   const denied = await fetch(`${base}/reports`, {

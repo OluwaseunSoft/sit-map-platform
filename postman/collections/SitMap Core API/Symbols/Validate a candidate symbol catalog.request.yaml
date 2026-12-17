@@ -1,8 +1,8 @@
 $kind: http-request
 description: |
-  Structurally validates a non-empty candidate catalog while a ratified APP-6
-  edition/profile is recorded. A catalog source, version and provenance are
-  required.
+  Structurally validates a non-empty candidate catalog while a ratified
+  APP-6 edition/profile is recorded. A catalog source, version and
+  provenance are required.
   The gate opens only if the edition has been ratified and every entry has
   a valid, unique SIDC and unique id. Validation checks structural SIDC
   shape and uniqueness; it does not claim APP-6 certification. Only a

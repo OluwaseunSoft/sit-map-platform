@@ -55,7 +55,6 @@ export class KnowledgeStore {
       layer: input.layer,
       checksum: input.checksum,
       ...(input.media_type ? { media_type: input.media_type } : {}),
-      simulated: input.extraction_method === 'supplied',
       extraction_method: input.extraction_method,
       chunks: chunkText(input.text, input.chunk_size ?? 400),
       created_at: now,

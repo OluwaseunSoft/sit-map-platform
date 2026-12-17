@@ -1,0 +1,67 @@
+$kind: http-example
+name: The selected overlay layer or polygon is missing or outside the caller's scope.
+request:
+  url: "{{baseUrl}}/products"
+  method: POST
+  headers:
+    - key: Authorization
+      value: Bearer <token>
+      description: "Added as a part of security scheme: bearer"
+    - key: Accept
+      value: application/json
+  body:
+    type: json
+    content: |-
+      {
+        "type": "daily_sitrep",
+        "scope": {
+          "period_start": "1970-09-12T03:21:22.482Z",
+          "period_end": "1983-03-11T03:35:47.605Z",
+          "layer": "string",
+          "area": "string",
+          "area_overlay": {
+            "layer_id": "string",
+            "object_id": "string"
+          }
+        },
+        "question": "string",
+        "timeline": [
+          {
+            "at": "1993-06-30T20:25:31.260Z",
+            "what": "string",
+            "source_report_id": "rep_fa5ba8867c0450ccd73970bd"
+          },
+          {
+            "at": "1961-01-21T16:13:55.749Z",
+            "what": "string",
+            "source_report_id": "rep_04a2933d13f6873ef3da0c1f"
+          }
+        ],
+        "location_strip": "string"
+      }
+response:
+  statusCode: 404
+  statusText: Not Found
+  headers:
+    Content-Type: application/json
+  body:
+    type: json
+    content: |-
+      {
+        "type": "https://HtduYlSTRLgLWSzgFeApEORvhwbr.wcpoP8cl+rIhlNaScyKOEfL6HFdrA05zhjAwCof",
+        "title": "string",
+        "status": 6813,
+        "code": "rate_limited",
+        "detail": "string",
+        "errors": [
+          {
+            "field": "string",
+            "message": "string"
+          },
+          {
+            "field": "string",
+            "message": "string"
+          }
+        ]
+      }
+order: 4000

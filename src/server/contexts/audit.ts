@@ -6,7 +6,7 @@ import { requirePermission } from './access.ts';
 /**
  * Audit trail context (WS-03/WS-12).
  *
- * The plan requires that configuration changes, approvals, denials and AI usage
+ * The plan requires that configuration changes, approvals and denials
  * be recorded with metadata and **never** with prompt or secret content. The
  * server writes entries at the enforcement point; this is the reader.
  *

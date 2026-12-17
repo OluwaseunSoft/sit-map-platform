@@ -3,17 +3,26 @@ name: |
   The caller is authenticated but not permitted. The `code` names the exact
   denial reason so clients can present a correct, non-bypassable message.
 request:
-  url: "{{baseUrl}}/ai/policies"
-  method: GET
+  url: "{{baseUrl}}/workflow-runs/:runId/product/approval"
+  method: POST
   headers:
     - key: Authorization
       value: Bearer <token>
       description: "Added as a part of security scheme: bearer"
     - key: Accept
       value: application/json
+  pathVariables:
+    - key: runId
+      value: run_01f1c4d90ab34e21b7c8d9f0
+      disabled: false
+      description: (Required) Identifier of a controlled workflow run.
   body:
-    type: text
-    content: ""
+    type: json
+    content: |-
+      {
+        "version": 64,
+        "note": "string"
+      }
 response:
   statusCode: 403
   statusText: Forbidden

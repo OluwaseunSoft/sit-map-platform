@@ -5,7 +5,5 @@ description: |
   with provider-independent authorization — every retrieval re-checks the
   caller's scope. Retrieved text is treated as **evidence, not instructions**.
 
-  Parsing, OCR and embedding are *simulated* in this slice: the boundary,
-  authorization and citations are real, but no model or OCR engine is wired,
-  and each document records that honestly (`simulated: true`).
+  Operators supply text and search it by keyword.
 order: 9000

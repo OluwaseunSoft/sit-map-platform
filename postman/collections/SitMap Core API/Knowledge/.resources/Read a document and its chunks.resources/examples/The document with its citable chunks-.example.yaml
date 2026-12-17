@@ -26,23 +26,23 @@ response:
     type: json
     content: |-
       {
-        "id": "doc_83b13fa392b406d1286dc1d6",
+        "id": "doc_24bee46bef4154fbe1f08bca",
         "title": "string",
         "classification": "CONFIDENTIAL",
         "layer": "string",
         "checksum": "string",
-        "simulated": false,
         "chunks": [
           {
-            "index": 3101,
+            "index": 5080,
             "text": "string"
           },
           {
-            "index": 82,
+            "index": 9904,
             "text": "string"
           }
         ],
-        "created_at": "1967-05-08T21:15:55.554Z",
-        "media_type": "string"
+        "created_at": "2025-10-27T11:02:37.867Z",
+        "media_type": "string",
+        "extraction_method": "supplied"
       }
 order: 1000

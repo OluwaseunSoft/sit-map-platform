@@ -1,23 +1,26 @@
 $kind: http-request
-name: Review and approve the current workflow product version
-url: "{{baseUrl}}/workflow-runs/{{runId}}/product/approval"
+description: Requires product approval permission, a fresh completed run, an explicit version and a reviewer note. A retry preserves its existing approval.
+url: "{{baseUrl}}/workflow-runs/:runId/product/approval"
 method: POST
 headers:
   Content-Type: application/json
+  Accept: application/json
+pathVariables:
+  - key: runId
+    value: run_01f1c4d90ab34e21b7c8d9f0
+    disabled: false
+    description: (Required) Identifier of a controlled workflow run.
 body:
   type: json
   content: |-
-    {"version":1,"note":"Checked the pinned source material."}
+    {
+      "version": 64,
+      "note": "string"
+    }
 auth:
   type: bearer
   credentials:
-    token: "{{reviewerToken}}"
-order: 6000
-scripts:
-  - type: afterResponse
-    language: text/javascript
-    code: |-
-      pm.test('incomplete workflow has no product to approve', () => {
-        pm.response.to.have.status(409);
-        pm.expect(pm.response.json().code).to.eql('conflict');
-      });
+    token: "{{bearerToken}}"
+settings: {}
+examples: ./.resources/Review and approve the current workflow product version.resources/examples
+order: 5000
