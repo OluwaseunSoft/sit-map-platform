@@ -135,8 +135,12 @@ const VIEWS = [
 function renderNav() {
   const nav = document.getElementById('nav');
   clear(nav);
-  const views = can('access.read') ? [...VIEWS, { id: 'users', label: 'Users' }] : VIEWS;
+  const views = [...VIEWS];
+  if (can('access.read')) views.push({ id: 'users', label: 'Users' });
+  if (can('ai.invoke') && can('report.read') && can('ai.policy.read'))
+    views.splice(2, 0, { id: 'copilot', label: state.locale === 'ar' ? 'المساعد الذكي' : 'AI Copilot' });
   const icons = {
+    copilot: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M4 4h16v13H9l-5 4zM8 9h8M8 13h5"/></svg>',
     reports: '<svg viewBox="0 0 24 24" fill="none"><path d="M7 3h7l4 4v14H7V3Z" stroke="currentColor" stroke-width="1.8"/><path d="M14 3v5h5M10 12h5M10 16h5" stroke="currentColor" stroke-width="1.8"/></svg>',
     map: '<svg viewBox="0 0 24 24" fill="none"><path d="m3 6 6-3 6 3 6-3v15l-6 3-6-3-6 3V6Z" stroke="currentColor" stroke-width="1.8"/><path d="M9 3v15M15 6v15" stroke="currentColor" stroke-width="1.8"/></svg>',
     products: '<svg viewBox="0 0 24 24" fill="none"><path d="M4 5h16v14H4V5Z" stroke="currentColor" stroke-width="1.8"/><path d="M8 9h8M8 13h8M8 17h5" stroke="currentColor" stroke-width="1.8"/></svg>',
@@ -175,6 +179,7 @@ async function renderView() {
   clear(main);
   try {
     if (state.view === 'reports') await viewReports(main);
+    else if (state.view === 'copilot') await viewCopilot(main);
     else if (state.view === 'map') await viewMap(main);
     else if (state.view === 'products') await viewProducts(main);
     else if (state.view === 'rfis') await viewRfis(main);
@@ -191,6 +196,7 @@ async function viewReports(main) {
   if (currentReportId) return viewReportDetail(main, currentReportId);
 
   const { items: reports } = await api('/reports?limit=50');
+  if (can('report.ingest')) main.append(reportEntry());
   const panel = h('div', { class: 'panel' },
     h('h2', {}, t('nav.reports')),
     h('p', { class: 'muted' }, `${reports.length} ${t('ui.inScope')}`),
@@ -785,6 +791,293 @@ function recentReportsTable(reports) {
   return table;
 }
 
+function reportEntry() {
+  const tr = (en, ar) => state.locale === 'ar' ? ar : en;
+  const form = h('form', { class: 'gateway-grid' });
+  const levels = ['PUBLIC', 'INTERNAL', 'CONFIDENTIAL', 'RESTRICTED'];
+  const { clearance, allowed_layers } = state.session.access;
+  function field(name, title, choices) {
+    const control = choices ? h('select', {}, choices.map(v => h('option', {}, v)))
+      : h(name === 'original_text' ? 'textarea' : 'input', { dir: 'auto', rows: 4 });
+    control.name = name;
+    control.required = true;
+    form.append(h('label', { class: 'gateway-field' }, title, control));
+    return control;
+  }
+  field('sender', tr('Sender', 'المصدر'));
+  field('layer', tr('Layer', 'الطبقة'), allowed_layers);
+  field('classification', tr('Classification', 'التصنيف'), levels.slice(0, levels.indexOf(clearance) + 1)).value = clearance;
+  field('criticality', tr('Priority', 'الأولوية'), ['routine', 'priority', 'immediate']);
+  field('reliability', tr('Source reliability', 'موثوقية المصدر'), [...'FEDCBA']);
+  field('credibility', tr('Information credibility', 'مصداقية المعلومات'), [...'654321']);
+  field('original_text', tr('Original field report', 'نص التقرير الميداني')).parentElement.style.gridColumn = '1 / -1';
+  const save = h('button', { type: 'submit' }, tr('Save pending report', 'حفظ التقرير للمراجعة'));
+  const feedback = h('div', { role: 'alert' });
+  form.append(save, feedback);
+  form.onsubmit = async event => {
+    event.preventDefault();
+    const { sender, original_text, ...handling } = Object.fromEntries(new FormData(form));
+    save.disabled = true;
+    try {
+      await api('/reports', { method: 'POST', body: {
+        provenance: { source_category: 'field_report', sender, original_text }, handling,
+        location: { kind: 'unplaced' },
+      } });
+      if (form.isConnected) renderView();
+    } catch (err) {
+      feedback.textContent = err.problem?.errors?.[0]?.message || err.problem?.detail || err.message;
+    } finally { save.disabled = false; }
+  };
+  return h('details', { class: 'panel copilot-entry' },
+    h('summary', {}, tr('Add field report', 'إضافة تقرير ميداني')), form);
+}
+
+async function viewCopilot(main) {
+  const tr = (en, ar) => state.locale === 'ar' ? ar : en;
+  const panel = h('section', { class: 'panel gateway copilot' },
+    h('h2', {}, tr('AI Copilot', 'المساعد الذكي')));
+  main.append(panel);
+  const policies = (await api('/ai/policies')).filter(p => p.configured && p.role !== 'VISION_MODEL');
+  if (!policies.length) {
+    panel.append(tr('Ask an administrator to enable Fast or Reasoning and allow a report classification.',
+      'اطلب من المسؤول تفعيل نموذج سريع أو استدلالي والسماح بتصنيف للتقارير.'));
+    return;
+  }
+  const reports = new Map();
+  const pick = h('select', { 'aria-label': tr('Model and classification', 'النموذج والتصنيف') });
+  for (const p of policies) {
+    const name = p.role === 'FAST_MODEL' ? tr('Fast', 'سريع') : tr('Reasoning', 'استدلالي');
+    pick.append(h('option', { value: p.id }, [p.classification, name, p.provider, p.model,
+      p.destination_kind === 'cloud' ? tr('Remote', 'خارجي') : tr('Local', 'محلي')].join(' · ')));
+  }
+  const policy = () => policies[pick.selectedIndex];
+  const selected = new Set();
+  const search = h('input', { type: 'search', placeholder: tr('Filter by text, place or ID', 'بحث بالنص أو المكان أو المعرف') });
+  const list = h('div', { class: 'copilot-list' });
+  const count = h('span', { class: 'muted', 'aria-live': 'polite' });
+  const thread = h('div', { class: 'copilot-thread', role: 'log' });
+  const question = h('textarea', { rows: 3, maxlength: 1500, required: true, dir: 'auto',
+    placeholder: tr('Ask about your selected reports…', 'اسأل عن التقارير المحددة…') });
+  const send = h('button', { type: 'submit' }, tr('Ask Copilot', 'اسأل المساعد'));
+  const status = h('div', { role: 'status' });
+  const reset = h('button', { type: 'button', class: 'ghost' }, tr('New conversation', 'محادثة جديدة'));
+  const prompts = [
+    tr('Summarize the key findings.', 'لخص النتائج الرئيسية.'),
+    tr('Where do the accounts disagree?', 'أين تتعارض الروايات؟'),
+    tr('What needs verification?', 'ما الذي يحتاج إلى التحقق؟'),
+  ].map(text => h('button', { type: 'button', class: 'ghost', onclick: () => {
+    question.value = text; question.focus();
+  } }, text));
+  const more = h('button', { type: 'button', class: 'ghost' }, tr('Load more reports', 'تحميل المزيد'));
+  const register = h('button', { type: 'button', class: 'ghost', onclick: () => {
+    currentReportId = null; state.view = 'reports'; renderNav(); renderView();
+  } }, t('nav.reports'));
+  const form = h('form', {}, h('div', { class: 'row' }, prompts),
+    h('label', { class: 'gateway-field' }, tr('Question', 'السؤال'), question),
+    h('div', { class: 'row' }, send, reset, status));
+  panel.append(h('div', { class: 'copilot-layout' },
+    h('aside', {}, h('h3', {}, tr('Report sources', 'مصادر التقارير')), pick, search, count, list,
+      h('div', { class: 'row' }, more, register)),
+    h('div', {}, h('p', { class: 'muted' }, tr(
+      'The selected provider receives your questions, report metadata and the first 2,000 characters of each selected report. Keep questions within the selected classification. Verify drafts against the sources.',
+      'يتلقى المزود المحدد أسئلتك وبيانات التقارير وأول ٢٠٠٠ حرف من كل تقرير محدد. التزم بالتصنيف المحدد وتحقق من المسودات بمراجعة المصادر.')),
+      thread, form)));
+  let busy = false;
+  let previous = '';
+  let cursor;
+  function clearThread() {
+    clear(thread); previous = ''; question.value = ''; status.textContent = '';
+  }
+  function update() {
+    count.textContent = selected.size + ' / 10 ' + tr('selected', 'محدد');
+    send.disabled = busy || !selected.size;
+    pick.disabled = reset.disabled = question.disabled = busy;
+    for (const button of prompts) button.disabled = busy;
+    for (const box of list.querySelectorAll('input'))
+      box.disabled = busy || (!box.checked && selected.size >= 10);
+  }
+  function draw() {
+    clear(list);
+    for (const r of reports.values()) {
+      if (r.handling.classification !== policy().classification) continue;
+      const text = r.provenance.original_text;
+      if (!selected.has(r.id) && ![r.id, text, r.location.place_name].join(' ').toLowerCase().includes(search.value.trim().toLowerCase())) continue;
+      const box = h('input', { type: 'checkbox', checked: selected.has(r.id) });
+      box.onchange = () => {
+        if (box.checked) selected.add(r.id); else selected.delete(r.id);
+        if (previous) clearThread();
+        update();
+      };
+      list.append(h('label', {}, box, h('span', { dir: 'auto' }, text.slice(0, 110) + (text.length > 110 ? '…' : ''),
+        h('small', {}, r.id + ' · ' + r.created_at.slice(0, 10)))));
+    }
+    if (!list.childElementCount) list.append(h('p', { class: 'muted' }, tr(
+      'No matching reports here. Check the classification, load more or open Reports.',
+      'لا توجد تقارير مطابقة. تحقق من التصنيف أو حمّل المزيد أو افتح التقارير.')));
+    more.hidden = !cursor;
+    update();
+  }
+  async function load() {
+    more.disabled = true;
+    try {
+      const page = await api('/reports?limit=50' + (cursor ? '&cursor=' + encodeURIComponent(cursor) : ''));
+      for (const report of page.items) reports.set(report.id, report);
+      cursor = page.next_cursor;
+      if (pick.selectedIndex === 0 && reports.size === page.items.length) {
+        const first = policies.find(p => page.items.some(r => r.handling.classification === p.classification));
+        if (first && !selected.size) pick.value = first.id;
+      }
+      draw();
+    } catch (err) { status.textContent = err.message; }
+    finally { more.disabled = false; }
+  }
+  more.onclick = load;
+  search.oninput = draw;
+  pick.onchange = () => { selected.clear(); clearThread(); draw(); };
+  reset.onclick = () => { clearThread(); question.focus(); };
+  form.onsubmit = async event => {
+    event.preventDefault();
+    const text = question.value.trim();
+    if (busy || !selected.size || !text) return;
+    const { role, destination_id } = policy();
+    const follow = previous && 'Previous question: ' + previous + '\nCurrent question: ' + text;
+    busy = true; update();
+    status.textContent = tr('Reading selected reports…', 'جارٍ قراءة التقارير…');
+    try {
+      const result = await api('/ai/copilot', { method: 'POST', body: {
+        role, destination_id, report_ids: [...selected], question: follow && follow.length <= 1500 ? follow : text,
+      } });
+      const sources = result.sources.map(({ id, revision }, index) => h('details', {},
+        h('summary', {}, '[' + (index + 1) + '] ' + id + ' · v' + revision),
+        h('p', { dir: 'auto' }, reports.get(id).revision === revision
+          ? reports.get(id).provenance.original_text.slice(0, 2000)
+          : tr('Revision changed. Reopen Copilot to refresh.', 'تغير الإصدار. أعد فتح المساعد للتحديث.')),
+        h('button', { type: 'button', class: 'ghost', onclick: () => {
+          currentReportId = id; state.view = 'reports'; renderNav(); renderView();
+        } }, tr('Open report', 'فتح التقرير'))));
+      const turn = h('article', {}, h('strong', { dir: 'auto' }, text),
+        h('small', {}, tr('AI draft', 'مسودة آلية') + ' · ' + policy().classification),
+        h('p', { dir: 'auto' }, result.output), sources);
+      thread.append(turn);
+      previous = text; question.value = ''; status.textContent = '';
+      turn.scrollIntoView({ block: 'nearest' });
+    } catch (err) {
+      status.textContent = err.problem?.errors?.[0]?.message || err.problem?.detail || err.message;
+    } finally { busy = false; update(); if (form.isConnected) question.focus(); }
+  };
+  update();
+  await load();
+}
+
+function gatewayPanel(settings) {
+  const tr = (en, ar) => state.locale === 'ar' ? ar : en;
+  const panel = h('section', { class: 'panel gateway' });
+  const enabled = h('input', { type: 'checkbox', role: 'switch', checked: settings.enabled });
+  const status = h('p', { role: 'status', class: 'muted' });
+  const tabs = h('div', { class: 'row tabs' });
+  const forms = h('div');
+  const editors = [];
+  const field = (name, input) => h('label', { class: 'gateway-field' }, name, input);
+  const message = err => err.problem?.errors?.[0]?.message || err.problem?.detail || err.message;
+  const names = {
+    FAST_MODEL: tr('Fast', 'سريع'), REASONING_MODEL: tr('Reasoning', 'استدلال'), VISION_MODEL: tr('Vision', 'رؤية'),
+  };
+  function select(index) {
+    editors.forEach(({ tab, form }, i) => {
+      tab.setAttribute('aria-pressed', String(i === index));
+      form.hidden = i !== index;
+    });
+  }
+  for (const config of settings.roles) {
+    const { role } = config;
+    const index = editors.length;
+    const tab = h('button', { onclick: () => select(index) }, names[role]);
+    tabs.append(tab);
+    const form = h('div', { class: 'gateway-role' });
+    const provider = h('select', {},
+      h('option', { value: 'custom' }, tr('Custom · OpenAI compatible', 'مخصص · متوافق مع OpenAI')),
+      h('option', { value: 'ollama' }, 'Ollama'), h('option', { value: 'openai' }, 'OpenAI'));
+    provider.value = config.provider;
+    const url = h('input', { type: 'url', dir: 'ltr', value: config.url, placeholder: 'http://127.0.0.1:11434/v1' });
+    const model = h('input', { dir: 'ltr', value: config.model, placeholder: tr('Exact model ID', 'معرّف النموذج') });
+    const key = h('input', { type: 'password', dir: 'ltr', autocomplete: 'new-password' });
+    const remove = h('input', { type: 'checkbox' });
+    const removeLabel = h('label', {}, remove, tr('Clear saved key', 'حذف المفتاح المحفوظ'));
+    const levels = ['PUBLIC', 'INTERNAL', 'CONFIDENTIAL', 'RESTRICTED'].map(level =>
+      h('input', { type: 'checkbox', value: level, checked: config.classifications.includes(level) }));
+    const result = h('span', { role: 'status', class: 'muted' });
+    const test = h('button', { class: 'ghost' }, tr('Test connection', 'اختبار الاتصال'));
+    function destinationChanged() {
+      const same = config.url === url.value.trim() && config.provider === provider.value;
+      key.value = '';
+      key.disabled = remove.checked = false;
+      key.placeholder = same && config.hasKey ? tr('Saved · leave blank to keep', 'محفوظ · اتركه فارغاً للاحتفاظ به')
+        : provider.value === 'openai' ? tr('Required', 'مطلوب') : tr('Optional', 'اختياري');
+      removeLabel.hidden = !same || !config.hasKey;
+      url.readOnly = provider.value === 'openai';
+      for (const box of levels) box.checked = same && config.classifications.includes(box.value);
+    }
+    destinationChanged();
+    provider.onchange = () => {
+      url.value = { openai: 'https://api.openai.com/v1', ollama: 'http://127.0.0.1:11434/v1', custom: '' }[provider.value];
+      destinationChanged();
+    };
+    url.oninput = destinationChanged;
+    remove.onchange = () => { key.value = ''; key.disabled = remove.checked; };
+    const read = () => ({
+      role, provider: provider.value, url: url.value.trim(), model: model.value.trim(),
+      classifications: levels.filter(box => box.checked).map(box => box.value),
+      ...(remove.checked || key.value ? { apiKey: key.value } : {}),
+    });
+    const original = JSON.stringify(read());
+    test.onclick = async () => {
+      const body = read();
+      test.disabled = true;
+      result.textContent = tr('Checking model…', 'جارٍ فحص النموذج…');
+      try {
+        await api('/ai/settings/test', { method: 'POST', body });
+        result.textContent = tr('Connected · model found', 'تم الاتصال والعثور على النموذج');
+      } catch (err) { result.textContent = message(err); }
+      finally { test.disabled = false; }
+      if (JSON.stringify(read()) !== JSON.stringify(body)) result.textContent = '';
+    };
+    form.oninput = () => { result.textContent = ''; status.textContent = ''; };
+    form.append(h('div', { class: 'gateway-grid' },
+      field(tr('Provider', 'المزود'), provider), field(tr('Base URL', 'الرابط الأساسي'), url),
+      field(tr('Model ID', 'معرّف النموذج'), model), field(tr('API key', 'مفتاح API'), key)),
+      removeLabel,
+      h('fieldset', { class: 'row' }, h('legend', {}, tr('Allowed classifications', 'التصنيفات المسموحة')),
+        levels.map(box => h('label', {}, box, box.value))),
+      h('p', { class: 'muted' }, tr('Leave all unchecked to block this role. Restricted data requires a local provider.',
+        'بدون تحديد يُحظر هذا الدور. تبقى البيانات المقيّدة على الجهاز المحلي.')),
+      h('div', { class: 'row' }, test, result));
+    forms.append(form);
+    editors.push({ tab, form, read, original });
+  }
+  select(0);
+  const save = h('button', {}, tr('Save gateway settings', 'حفظ إعدادات البوابة'));
+  save.onclick = async () => {
+    const roles = editors.filter(e => JSON.stringify(e.read()) !== e.original).map(e => e.read());
+    save.disabled = true;
+    try {
+      const next = await api('/ai/settings', { method: 'PUT', body: { enabled: enabled.checked, roles } });
+      const replacement = gatewayPanel(next);
+      replacement.querySelectorAll('.tabs button')[editors.findIndex(e => !e.form.hidden)].click();
+      replacement.querySelector('.gateway-save').textContent = tr('Settings saved', 'تم الحفظ');
+      panel.replaceWith(replacement);
+    } catch (err) { status.textContent = message(err); }
+    finally { save.disabled = false; }
+  };
+  status.classList.add('gateway-save');
+  enabled.onchange = () => { status.textContent = tr('Save to apply changes', 'احفظ لتطبيق التغييرات'); };
+  panel.append(h('div', { class: 'row gateway-heading' }, h('h2', {}, tr('AI Gateway', 'بوابة الذكاء الاصطناعي')),
+    h('label', {}, enabled, tr('Enable AI', 'تفعيل الذكاء الاصطناعي'))),
+    h('p', { class: 'muted' }, tr('Choose a destination for each role. Testing contacts the provider even when AI is off. No reports are sent during tests.',
+      'اختر وجهة لكل دور. يتصل الاختبار بالمزود حتى عند تعطيل البوابة دون إرسال تقارير.')),
+    tabs, forms, h('div', { class: 'row gateway-actions' }, save, status));
+  return panel;
+}
+
 async function viewSettings(main) {
   const panel = h('div', { class: 'panel' }, h('h2', {}, t('nav.settings')));
   let settings;
@@ -814,6 +1107,10 @@ async function viewSettings(main) {
     panel.append(h('div', { class: 'row' }, labelled('alignment', align), save));
   }
   main.append(panel);
+  if (can('access.write') && state.session.user.roles.includes('administrator') && state.session.access.org_id === 'org_training') {
+    try { main.append(gatewayPanel(await api('/ai/settings'))); }
+    catch (err) { main.append(problemPanel(err)); }
+  }
 }
 
 async function viewServer(main) {

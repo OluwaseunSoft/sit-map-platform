@@ -3,6 +3,7 @@ import { AI_MODEL_ROLES } from '../domain.ts';
 import { ASSET_ENV, isConfigured, readAiRoleConfig, SERVICE_ENV } from '../adapters/external.ts';
 import { requirePermission } from './access.ts';
 import { getOidcConfig } from './auth.ts';
+import { aiEnabled } from '../store/aiSettings.ts';
 
 /**
  * Server capabilities (owner-server deployment).
@@ -58,7 +59,8 @@ function services(): Capability[] {
       purpose: 'Draft analytical text for AI-eligible workflow stages.',
       state: allAiRolesConfigured ? 'configured' : 'not_configured',
       external: configuredAiRoles.length > 0,
-      detail: allAiRolesConfigured
+      detail: !aiEnabled() ? 'AI is off. Administrators can enable roles in Settings → AI Gateway.'
+        : allAiRolesConfigured
         ? 'Every logical role has an independent OpenAI-compatible endpoint and model; calls never fall back across roles.'
         : `Configured roles: ${configuredAiRoles.join(', ') || 'none'}. Missing roles: ${missingAiRoles.join(', ')}. Missing roles fail with 503; no stub or cross-role fallback is used.`,
     },

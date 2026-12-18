@@ -1,0 +1,43 @@
+$kind: http-example
+request:
+  url: "{{baseUrl}}/ai/copilot"
+  method: POST
+  headers:
+    - key: Authorization
+      value: Bearer <token>
+      description: "Added as a part of security scheme: bearer"
+    - key: Accept
+      value: application/json
+  body:
+    type: json
+    content: |-
+      {
+        "role": "REASONING_MODEL",
+        "question": "string",
+        "report_ids": [
+          "string"
+        ]
+      }
+response:
+  statusCode: 200
+  statusText: OK
+  headers:
+    Content-Type: application/json
+  body:
+    type: json
+    content: |-
+      {
+        "draft": true,
+        "output": "string",
+        "sources": [
+          {
+            "id": "string",
+            "revision": 6936
+          },
+          {
+            "id": "string",
+            "revision": 5975
+          }
+        ]
+      }
+order: 1000

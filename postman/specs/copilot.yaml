@@ -1,0 +1,53 @@
+openapi: 3.0.3
+info: {title: SitMap Copilot, version: 1.0.0}
+servers:
+  - url: http://127.0.0.1:8081/api/v1
+paths:
+  /ai/copilot:
+    post:
+      summary: Ask about selected reports
+      security: [{bearer: []}]
+      description: Requires report.read and ai.invoke. All selected reports must share a classification permitted for this role.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [role, question, report_ids]
+              properties:
+                role: {type: string, enum: [FAST_MODEL, REASONING_MODEL]}
+                question: {type: string, minLength: 1, maxLength: 1500}
+                destination_id: {type: string}
+                report_ids:
+                  type: array
+                  uniqueItems: true
+                  minItems: 1
+                  maxItems: 10
+                  items: {type: string}
+      responses:
+        '200':
+          description: Draft with server-selected source references in citation order
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [draft, output, sources]
+                properties:
+                  draft: {type: boolean, enum: [true]}
+                  output: {type: string}
+                  sources:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        id: {type: string}
+                        revision: {type: integer}
+        '401': {description: Login required}
+        '403': {description: Permission or policy denied}
+        '404': {description: Report unavailable}
+        '422': {description: Invalid selection or question}
+        '503': {description: Model unavailable}
+components:
+  securitySchemes:
+    bearer: {type: http, scheme: bearer}

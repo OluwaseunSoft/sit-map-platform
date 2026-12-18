@@ -1,0 +1,11 @@
+$kind: collection
+description: ""
+variables:
+  baseUrl: http://127.0.0.1:8081/api/v1
+  bearerToken: ""
+auth:
+  - id: 290a5002-05b8-4936-a22f-9096621286c5
+    type: bearer
+    name: bearer auth
+    credentials:
+      token: "{{bearerToken}}"

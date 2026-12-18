@@ -1,0 +1,31 @@
+$kind: http-example
+request:
+  url: "{{baseUrl}}/ai/settings/test"
+  method: POST
+  headers:
+    - key: Authorization
+      value: Bearer <token>
+      description: "Added as a part of security scheme: bearer"
+  body:
+    type: json
+    content: |-
+      {
+        "role": "VISION_MODEL",
+        "provider": "custom",
+        "url": "string",
+        "model": "string",
+        "classifications": [
+          "RESTRICTED",
+          "PUBLIC"
+        ],
+        "apiKey": "string"
+      }
+response:
+  statusCode: 403
+  statusText: Forbidden
+  headers:
+    Content-Type: text/plain
+  body:
+    type: text
+    content: ""
+order: 3000

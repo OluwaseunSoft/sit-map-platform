@@ -1,4 +1,5 @@
 import type { AiPolicy } from '../domain.ts';
+import { isLocal, roleSettings } from './aiSettings.ts';
 
 /**
  * AI policy store (WS-10).
@@ -49,7 +50,18 @@ export class AiPolicyStore {
   private readonly policies: AiPolicy[] = [localFast, localReasoning, localVision];
 
   list(): AiPolicy[] {
-    return this.policies.map((p) => ({ ...p }));
+    return this.policies.flatMap((p): AiPolicy[] => {
+      const config = roleSettings(p.role);
+      const cloud = config.url && !isLocal(config.url);
+      return config.classifications.map(classification => ({
+        ...p, classification,
+        id: classification === 'INTERNAL' ? p.id : p.id + '_' + classification,
+        destination_kind: cloud ? 'cloud' : 'local',
+        destination_id: cloud ? p.destination_id.replace('local-', 'cloud-') : p.destination_id,
+        provider: config.url ? config.provider : p.provider,
+        model: config.model || p.model,
+      }));
+    });
   }
 
   /**
@@ -63,7 +75,7 @@ export class AiPolicyStore {
     role: string;
     destination_id?: string;
   }): AiPolicy | undefined {
-    return this.policies.find(
+    return this.list().find(
       (p) =>
         p.org_id === input.org_id &&
         p.classification === input.classification &&
