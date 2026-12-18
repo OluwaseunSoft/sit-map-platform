@@ -1,0 +1,24 @@
+openapi: 3.0.3
+info: {title: Local Tiles, version: 1.0.0}
+servers:
+  - url: http://127.0.0.1:18090
+paths:
+  /tile/{z}/{x}/{y}.png:
+    get:
+      summary: Read Libya tile
+      parameters:
+        - {name: z, in: path, required: true, schema: {type: integer, minimum: 0, maximum: 18}, example: 6}
+        - {name: x, in: path, required: true, schema: {type: integer, minimum: 0}, example: 34}
+        - {name: y, in: path, required: true, schema: {type: integer, minimum: 0}, example: 26}
+      responses:
+        '200':
+          description: Raster XYZ tile
+          content:
+            image/png:
+              schema: {type: string, format: binary}
+        '404':
+          description: Outside the XYZ grid
+        '500':
+          description: Rendering failed
+        '503':
+          description: Tile request queue full

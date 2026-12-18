@@ -4,3 +4,5 @@ workflows:
       collection: ../postman/collections/SitMap Core API
       options:
         folderStrategy: Tags
+    - spec: ../postman/specs/local-tiles.yaml
+      collection: ../postman/collections/Local Tiles
