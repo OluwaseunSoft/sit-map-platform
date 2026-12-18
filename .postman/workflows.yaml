@@ -4,3 +4,9 @@ workflows:
       collection: ../postman/collections/SitMap Core API
       options:
         folderStrategy: Tags
+    - spec: ../postman/specs/ai-settings.yaml
+      collection: ../postman/collections/SitMap AI Administration
+    - spec: ../postman/specs/copilot.yaml
+      collection: ../postman/collections/SitMap Copilot
+      options:
+        folderStrategy: Tags

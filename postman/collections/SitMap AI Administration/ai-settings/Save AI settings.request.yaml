@@ -1,0 +1,32 @@
+$kind: http-request
+description: Set the global switch and optionally replace individual roles. Omitted roles remain unchanged.
+url: "{{baseUrl}}/ai/settings"
+method: PUT
+headers:
+  Content-Type: application/json
+  Accept: application/json
+body:
+  type: json
+  content: |-
+    {
+      "enabled": false,
+      "roles": []
+    }
+settings: {}
+examples: ./.resources/Save AI settings.resources/examples
+order: 2000
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |
+      pm.test("Administrator access enforced", () => {
+        const authenticated = !!pm.variables.get("bearerToken");
+        const expected = pm.request.method === "POST" ? 422 : 200;
+        pm.response.to.have.status(authenticated ? expected : 401);
+        if (authenticated && expected === 200) {
+          const {roles, enabled} = pm.response.json();
+          pm.expect(roles).to.have.length(3);
+          roles.forEach(role => pm.expect(role).not.to.have.property("apiKey"));
+          if (pm.request.method === "PUT") pm.expect(enabled).to.equal(false);
+        }
+      });

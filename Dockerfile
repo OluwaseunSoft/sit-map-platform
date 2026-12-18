@@ -21,6 +21,7 @@ COPY web ./web
 COPY postman/specs ./postman/specs
 
 # Run as the unprivileged built-in user.
+RUN mkdir -p /app/data/ai && chown node:node /app/data/ai && chmod 700 /app/data/ai
 USER node
 
 EXPOSE 8081

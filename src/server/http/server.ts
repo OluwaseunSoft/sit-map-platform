@@ -5,7 +5,8 @@ import { dirname, join } from 'node:path';
 import type { ProblemCode, ProblemDetail } from '../domain.ts';
 import { AI_MODEL_ROLES } from '../domain.ts';
 import { ASSET_ENV, SERVICE_ENV, isConfigured, readAiRoleConfig, readConfig } from '../adapters/external.ts';
-import { ApiError } from './errors.ts';
+import { ApiError, permissionDenied } from './errors.ts';
+import { publicSettings, saveAiSettings } from '../store/aiSettings.ts';
 import { serveStatic } from './static.ts';
 import {
   createSession,
@@ -59,7 +60,7 @@ import {
   getRfi,
   listRfis,
 } from '../contexts/rfis.ts';
-import { invokeAiGateway, listAiPolicies } from '../contexts/aiGateway.ts';
+import { askCopilot, invokeAiGateway, listAiPolicies, testAiConnection } from '../contexts/aiGateway.ts';
 import { getSettings, updateSettings } from '../contexts/settings.ts';
 import {
   addOverlayObject,
@@ -610,8 +611,33 @@ export function createApp() {
         return;
       }
 
-      if (method === 'POST' && path === '/ai/gateway/invoke') {
-        const result = await invokeAiGateway(principal.access, await readJsonBody(req));
+      if (path === '/ai/settings' || path === '/ai/settings/test') {
+        if (!principal.user.roles.includes('administrator') || !principal.access.permissions.includes('access.write')
+            || principal.access.org_id !== 'org_training') {
+          throw permissionDenied('AI settings require the gateway administrator.');
+        }
+        if (method === 'GET' && path === '/ai/settings') {
+          sendJson(res, 200, publicSettings());
+          return;
+        }
+        if (method === 'PUT' && path === '/ai/settings') {
+          const result = saveAiSettings(await readJsonBody(req, 32 * 1024));
+          health = undefined;
+          audit(actor, 'ai.settings.update', 'gateway', result.enabled ? 'AI enabled' : 'AI disabled');
+          sendJson(res, 200, result);
+          return;
+        }
+        if (method === 'POST' && path === '/ai/settings/test') {
+          const result = await testAiConnection(await readJsonBody(req, 16 * 1024));
+          audit(actor, 'ai.settings.test', 'gateway', 'Provider model verified');
+          sendJson(res, 200, result);
+          return;
+        }
+      }
+
+      if (method === 'POST' && (path === '/ai/gateway/invoke' || path === '/ai/copilot')) {
+        const invoke = path === '/ai/copilot' ? askCopilot : invokeAiGateway;
+        const result = await invoke(principal.access, await readJsonBody(req));
         // Usage metadata only: role, provider/model and token counts. The prompt
         // and output are deliberately never written to the trail.
         audit(

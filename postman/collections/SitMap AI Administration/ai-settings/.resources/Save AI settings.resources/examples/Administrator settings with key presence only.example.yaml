@@ -1,0 +1,53 @@
+$kind: http-example
+request:
+  url: "{{baseUrl}}/ai/settings"
+  method: PUT
+  headers:
+    - key: Authorization
+      value: Bearer <token>
+      description: "Added as a part of security scheme: bearer"
+    - key: Accept
+      value: application/json
+  body:
+    type: json
+    content: |-
+      {
+        "enabled": false,
+        "roles": []
+      }
+response:
+  statusCode: 200
+  statusText: OK
+  headers:
+    Content-Type: application/json
+  body:
+    type: json
+    content: |-
+      {
+        "enabled": true,
+        "roles": [
+          {
+            "role": "FAST_MODEL",
+            "provider": "openai",
+            "url": "string",
+            "model": "string",
+            "classifications": [
+              "INTERNAL",
+              "CONFIDENTIAL"
+            ],
+            "hasKey": false
+          },
+          {
+            "role": "FAST_MODEL",
+            "provider": "ollama",
+            "url": "string",
+            "model": "string",
+            "classifications": [
+              "RESTRICTED",
+              "PUBLIC"
+            ],
+            "hasKey": true
+          }
+        ]
+      }
+order: 1000

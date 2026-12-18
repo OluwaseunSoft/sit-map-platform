@@ -1,0 +1,76 @@
+openapi: 3.0.3
+info: {title: SitMap AI Administration, version: 1.0.0}
+servers:
+  - url: http://127.0.0.1:8081/api/v1
+security:
+  - bearer: []
+paths:
+  /ai/settings:
+    get:
+      summary: Read AI settings
+      responses: &settings
+        '200':
+          description: Administrator settings with key presence only
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Settings'}
+        '401': {description: Authentication required}
+        '403': {description: Administrator permission required}
+        '422': {description: Invalid configuration}
+        '503': {description: Settings unavailable}
+    put:
+      summary: Save AI settings
+      description: Set the global switch and optionally replace individual roles. Omitted roles remain unchanged.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/Settings'}
+            example: {enabled: false, roles: []}
+      responses: *settings
+  /ai/settings/test:
+    post:
+      summary: Test AI connection
+      description: Explicitly check the provider model list without saving or invoking a model.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/Role'}
+      responses:
+        '200':
+          description: Selected model is available
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  connected: {type: boolean}
+        '401': {description: Authentication required}
+        '403': {description: Administrator permission required}
+        '422': {description: Invalid destination}
+        '503': {description: Provider or model unavailable}
+components:
+  securitySchemes:
+    bearer: {type: http, scheme: bearer}
+  schemas:
+    Settings:
+      type: object
+      required: [enabled, roles]
+      properties:
+        enabled: {type: boolean}
+        roles: {type: array, maxItems: 3, items: {$ref: '#/components/schemas/Role'}}
+    Role:
+      type: object
+      required: [role, provider, url, model, classifications]
+      properties:
+        role: {type: string, enum: [FAST_MODEL, REASONING_MODEL, VISION_MODEL]}
+        provider: {type: string, enum: [ollama, openai, custom]}
+        url: {type: string}
+        model: {type: string}
+        classifications:
+          type: array
+          uniqueItems: true
+          items: {type: string, enum: [PUBLIC, INTERNAL, CONFIDENTIAL, RESTRICTED]}
+        apiKey: {type: string, writeOnly: true, description: Omit to retain at the same destination. Empty clears.}
+        hasKey: {type: boolean, readOnly: true}

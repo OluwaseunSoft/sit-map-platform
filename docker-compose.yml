@@ -52,6 +52,8 @@ services:
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
     read_only: true
+    volumes:
+      - ai-settings:/app/data/ai
     restart: unless-stopped
     depends_on:
       - keycloak
@@ -71,6 +73,7 @@ services:
       SITMAP_REQUIRE_HTTPS: 'true'
       SITMAP_TRUSTED_PROXY_IP: '${SITMAP_PROXY_IP:-172.30.81.2}'
       SITMAP_MAP_TILES_URL: '${SITMAP_MAP_TILES_URL:-}'
+      SITMAP_AI_ALLOWED_URLS: '${SITMAP_AI_ALLOWED_URLS:-}'
       SITMAP_AI_FAST_BASE_URL: '${SITMAP_AI_FAST_BASE_URL:-}'
       SITMAP_AI_FAST_MODEL: '${SITMAP_AI_FAST_MODEL:-}'
       SITMAP_AI_FAST_API_KEY: '${SITMAP_AI_FAST_API_KEY:-}'
@@ -104,6 +107,7 @@ services:
         ipv4_address: '${SITMAP_PROXY_IP:-172.30.81.2}'
 
 volumes:
+  ai-settings:
   keycloak-data:
   caddy-data:
   caddy-config:

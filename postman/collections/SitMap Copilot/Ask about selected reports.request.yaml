@@ -1,0 +1,27 @@
+$kind: http-request
+description: Requires report.read and ai.invoke. All selected reports must share a classification permitted for this role.
+url: "{{baseUrl}}/ai/copilot"
+method: POST
+headers:
+  Content-Type: application/json
+  Accept: application/json
+body:
+  type: json
+  content: |-
+    {
+      "role": "REASONING_MODEL",
+      "question": "string",
+      "report_ids": []
+    }
+auth:
+  type: bearer
+  credentials:
+    token: "{{bearerToken}}"
+settings: {}
+examples: ./.resources/Ask about selected reports.resources/examples
+order: 1000
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test("Authentication and selection required before inference", () => pm.response.to.have.status(pm.variables.get("bearerToken") ? 422 : 401));

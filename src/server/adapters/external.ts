@@ -1,5 +1,6 @@
 import { notConfigured } from '../http/errors.ts';
 import type { AiModelRole } from '../domain.ts';
+import { aiEnabled, roleSettings } from '../store/aiSettings.ts';
 
 /**
  * Shared seam for every external service the platform talks to.
@@ -44,37 +45,13 @@ export function isConfigured(urlVar: string): boolean {
   return readConfig(urlVar) !== null;
 }
 
-export const AI_ROLE_ENV = {
-  FAST_MODEL: {
-    url: 'SITMAP_AI_FAST_BASE_URL',
-    key: 'SITMAP_AI_FAST_API_KEY',
-    model: 'SITMAP_AI_FAST_MODEL',
-  },
-  REASONING_MODEL: {
-    url: 'SITMAP_AI_REASONING_BASE_URL',
-    key: 'SITMAP_AI_REASONING_API_KEY',
-    model: 'SITMAP_AI_REASONING_MODEL',
-  },
-  VISION_MODEL: {
-    url: 'SITMAP_AI_VISION_BASE_URL',
-    key: 'SITMAP_AI_VISION_API_KEY',
-    model: 'SITMAP_AI_VISION_MODEL',
-  },
-} as const satisfies Record<AiModelRole, { url: string; key: string; model: string }>;
+export { AI_ROLE_ENV } from '../store/aiSettings.ts';
 
-/** Read one role's independently configured OpenAI-compatible destination. */
 export function readAiRoleConfig(role: AiModelRole): AiRoleConfig | null {
-  const env = AI_ROLE_ENV[role];
-  const config = readConfig(env.url, env.key);
-  const model = process.env[env.model]?.trim();
-  if (!config || !model) return null;
-  return { ...config, model };
-}
-
-/** Return the configured model ID, if present, for policy metadata. */
-export function configuredAiModel(role: AiModelRole): string | null {
-  const model = process.env[AI_ROLE_ENV[role].model]?.trim();
-  return model || null;
+  if (!aiEnabled()) return null;
+  const { url, model, apiKey, classifications, provider } = roleSettings(role);
+  if (!url || !model || !classifications.length || (provider === 'openai' && !apiKey)) return null;
+  return { url, model, apiKey };
 }
 
 export async function readResponseJson(response: Response, limit: number): Promise<unknown> {
@@ -131,6 +108,23 @@ export async function postJson<T>(
     throw notConfigured(`The configured ${what} service is unreachable.`);
   }
   if (!res.ok) {
+    if (res.status === 429 && path === '/chat/completions') {
+      // Only translate known codes. Provider messages can contain private data.
+      const body = await readResponseJson(res, 64 * 1024).catch(() => null) as
+        { error?: { code?: string; type?: string } } | null;
+      const code = body?.error?.code ?? body?.error?.type;
+      if (code === 'credit_balance_exhausted')
+        throw notConfigured('AI provider credits are exhausted (429). Restore the API credit balance before retrying.');
+      if (code === 'insufficient_quota')
+        throw notConfigured('AI provider quota exhausted (429). Check API billing and spending limits.');
+      if (code === 'rate_limit_exceeded' || code === 'slow_down') {
+        const seconds = Number(res.headers.get('retry-after'));
+        const wait = Number.isSafeInteger(seconds) && seconds > 0
+          ? `Wait at least ${seconds} seconds before retrying.` : 'Wait before retrying.';
+        throw notConfigured('AI provider rate limit reached (429). ' + wait);
+      }
+      throw notConfigured('AI provider returned HTTP 429. Check API quota and rate limits.');
+    }
     await res.body?.cancel();
     throw notConfigured(`The configured ${what} service returned HTTP ${res.status}.`);
   }
