@@ -65,7 +65,7 @@ export const DEFAULT_ROLES: Role[] = [
     description: 'Configuration and access administration.',
     permissions: [
       'settings.read', 'settings.write', 'access.read', 'access.write',
-      'audit.read', 'report.read', 'overlay.read', 'knowledge.read',
+      'audit.read', 'report.read', 'overlay.read', 'knowledge.read', 'ai.policy.read',
       'symbols.manage',
     ],
   },
@@ -86,7 +86,7 @@ export const DEFAULT_ROLES: Role[] = [
       'report.read', 'report.translate', 'location.edit', 'assessment.write',
       'workflow.run', 'product.generate', 'product.review', 'product.export',
       'collation.run', 'rfi.create', 'rfi.read', 'rfi.answer',
-      'overlay.read', 'overlay.edit',
+      'ai.invoke', 'ai.policy.read', 'overlay.read', 'overlay.edit',
       'knowledge.read', 'knowledge.upload', 'settings.read',
     ],
   },
@@ -95,7 +95,7 @@ export const DEFAULT_ROLES: Role[] = [
     description: 'Version-bound approval of reports, products and RFI answers.',
     permissions: [
       'report.read', 'report.approve', 'product.approve', 'rfi.read', 'rfi.approve',
-      'settings.read', 'overlay.read', 'knowledge.read', 'audit.read',
+      'ai.policy.read', 'settings.read', 'overlay.read', 'knowledge.read', 'audit.read',
     ],
   },
   {
@@ -110,7 +110,7 @@ export const KNOWN_PERMISSIONS = [
   'report.ingest', 'report.read', 'report.translate', 'report.approve', 'location.edit',
   'assessment.write', 'workflow.run', 'product.generate', 'product.review',
   'product.approve', 'product.export', 'collation.run', 'rfi.create', 'rfi.read',
-  'rfi.answer', 'rfi.approve', 'settings.read',
+  'rfi.answer', 'rfi.approve', 'ai.invoke', 'ai.policy.read', 'settings.read',
   'settings.write', 'overlay.read', 'overlay.edit', 'knowledge.upload',
   'knowledge.read', 'access.read', 'access.write', 'audit.read', 'symbols.manage',
 ] as const;
@@ -132,20 +132,20 @@ export class AccessStore {
     const operator = principal('usr_operator_dev', 'Operator (Dev)', ['operator'], 'INTERNAL', [
       'report.ingest', 'report.read', 'location.edit', 'assessment.write', 'workflow.run',
       'product.generate', 'product.review', 'product.export', 'collation.run',
-      'rfi.create', 'rfi.read', 'rfi.answer',
+      'rfi.create', 'rfi.read', 'rfi.answer', 'ai.invoke', 'ai.policy.read',
       'settings.read', 'settings.write', 'overlay.read', 'overlay.edit',
       'knowledge.upload', 'knowledge.read', 'report.translate', 'audit.read',
     ]);
     const reviewer = principal('usr_reviewer_dev', 'Reviewer (Dev)', ['reviewer'], 'CONFIDENTIAL', [
       'report.read', 'report.approve', 'product.approve', 'rfi.read', 'rfi.approve',
-      'settings.read', 'overlay.read', 'knowledge.read', 'audit.read',
+      'ai.policy.read', 'settings.read', 'overlay.read', 'knowledge.read', 'audit.read',
     ]);
     const viewer = principal('usr_viewer_dev', 'Viewer (Dev)', ['viewer'], 'PUBLIC', [
       'report.read', 'rfi.read', 'overlay.read', 'knowledge.read',
     ]);
     const admin = principal('usr_admin_dev', 'Administrator (Dev)', ['administrator'], 'CONFIDENTIAL', [
       'settings.read', 'settings.write', 'access.read', 'access.write', 'audit.read',
-      'report.read', 'overlay.read', 'knowledge.read', 'rfi.read',
+      'report.read', 'overlay.read', 'knowledge.read', 'ai.policy.read', 'rfi.read',
       'symbols.manage',
     ]);
 

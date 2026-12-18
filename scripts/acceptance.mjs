@@ -157,6 +157,19 @@ await check('capability report is a valid self-description', async () => {
 record('INFO', 'capability states on this host',
   caps ? caps.capabilities.map((c) => `${c.key}=${c.state}`).join(', ') : '(unavailable)');
 
+console.log('\nFail-closed external services (no silent substitute)');
+await check('machine translation is refused when unconfigured', async () => {
+  const reports = await req('/reports?limit=1', { token: operator });
+  const id = reports.body && reports.body.items && reports.body.items[0] && reports.body.items[0].id;
+  assert(id, 'no report available — run `npm run seed` first');
+  const { status, body } = await req(`/reports/${id}/translations/machine`, {
+    method: 'POST', token: operator, body: { language: 'ar' },
+  });
+  assert(status === 503, `expected 503, got ${status}`);
+  assert(body && body.code === 'not_configured', `code is ${body && body.code}`);
+  return 'POST machine translation -> 503 not_configured';
+});
+
 console.log('\nBilingual contract');
 await check('en and ar catalogs are present and key-complete', async () => {
   const en = await req('/i18n/en', { token: operator });

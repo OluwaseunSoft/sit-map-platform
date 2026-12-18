@@ -7,14 +7,14 @@ description: |-
   This specification covers the first vertical slice of the greenfield rebuild:
   Identity & Access (WS-03) and the Report Register intake (WS-04) — the
   evidence-lineage spine that every later feature (assessment, workflow,
-  products, collation) hangs off.
+  products, collation, AI) hangs off.
 
   Design rules enforced by this contract:
   - Reports are immutable once created; corrections create a new revision.
   - Every report enters the register `pending`. Intake never implies approval.
   - Location anchors are explicit: `exact`, `town` (approximate) or `unplaced`.
     Approximate anchors can never be silently promoted to exact.
-  - Denials are typed (permission / classification / scope), never generic.
+  - Denials are typed (permission / classification / scope / policy), never generic.
   - Access and classification are enforced server-side at every boundary.
   - JSON request bodies larger than 8 MiB (64 KiB for authentication)
     receive HTTP 413 with a `payload_too_large` problem.

@@ -1,10 +1,10 @@
 $kind: http-request
 description: |
-  The trail records configuration changes, approvals and denials
+  The trail records configuration changes, approvals, denials and AI usage
   as **metadata only**: who, what action, which target, and a non-secret
-  summary. Credential material and field values are never
+  summary. Prompt text, credential material and field values are never
   written to it. Entries are returned newest-first.
-url: "{{baseUrl}}/audit?action=string&actor=string&limit=26"
+url: "{{baseUrl}}/audit?action=string&actor=string&limit=124"
 method: GET
 headers:
   Accept: application/json
@@ -17,7 +17,7 @@ queryParams:
     value: string
     disabled: false
   - key: limit
-    value: "26"
+    value: "124"
     disabled: false
 auth:
   type: bearer

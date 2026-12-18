@@ -18,7 +18,6 @@ const state = {
   session: null,
   locale: localStorage.getItem('sitmap.locale') || 'en',
   alignment: localStorage.getItem('sitmap.alignment') || 'right',
-  mapView: 'main',
   catalog: null,
   view: 'reports',
 };
@@ -170,18 +169,13 @@ function renderShell() {
 // ---------------------------------------------------------------------------
 
 let currentReportId = null;
-let activeMap = null;
-let viewVersion = 0;
 
 async function renderView() {
-  const version = ++viewVersion;
-  activeMap?.remove();
-  activeMap = null;
   const main = document.getElementById('main');
   clear(main);
   try {
     if (state.view === 'reports') await viewReports(main);
-    else if (state.view === 'map') await viewMap(main, version);
+    else if (state.view === 'map') await viewMap(main);
     else if (state.view === 'products') await viewProducts(main);
     else if (state.view === 'rfis') await viewRfis(main);
     else if (state.view === 'dashboards') await viewDashboards(main);
@@ -189,7 +183,7 @@ async function renderView() {
     else if (state.view === 'server') await viewServer(main);
     else if (state.view === 'users') await viewUsers(main);
   } catch (err) {
-    if (version === viewVersion) main.append(problemPanel(err));
+    main.append(problemPanel(err));
   }
 }
 
@@ -341,54 +335,18 @@ async function viewReportDetail(main, id) {
   }
 }
 
-async function viewMap(main, version) {
-  const analyst = state.mapView === 'analyst';
-  const [overlays, resources, symbols] = await Promise.all([
-    api('/overlays'), api('/presentation/resources'), api('/symbols/catalog'),
-  ]);
-  const catalogEntries = symbols.app6_available ? symbols.catalog.entries : [];
-  const activeSidcs = new Set(catalogEntries.map((entry) => entry.sidc));
-  const overlayLabel = (object) => {
-    if (object.kind === 'text') return object.text;
-    if (object.kind === 'symbol' && (object.preset_id || activeSidcs.has(object.sidc))) {
-      return object.label || object.sidc;
-    }
-    return null;
-  };
-  const reports = [];
-  const query = new URLSearchParams({ limit: '50' });
-  if (!analyst) query.set('status', 'published');
-  do {
-    if (version !== viewVersion) return;
-    const page = await api(`/reports?${query}`);
-    reports.push(...page.items);
-    if (!page.next_cursor) break;
-    query.set('cursor', page.next_cursor);
-  } while (true);
-  if (version !== viewVersion) return;
-
-  const mapControls = h('div', { class: 'row', role: 'group', 'aria-label': t('nav.overlays') },
-    ['main', 'analyst'].map((view) => h('button', {
-      type: 'button',
-      class: state.mapView === view ? null : 'ghost',
-      'aria-pressed': String(state.mapView === view),
-      onclick: () => {
-        if (state.mapView === view) return;
-        state.mapView = view;
-        renderView();
-      },
-    }, t(`map.${view}`))),
-  );
+async function viewMap(main) {
+  const [overlays, resources] = await Promise.all([api('/overlays'), api('/presentation/resources')]);
   const panel = h('div', { class: 'panel' },
-    h('h2', {}, t(analyst ? 'map.analyst' : 'map.main')),
-    mapControls,
+    h('h2', {}, t('nav.overlays')),
     h('p', { class: 'muted' }, resources.map_tiles_url
       ? `${t('ui.tiles')}: ${resources.map_tiles_url}`
       : t('ui.noTiles')),
   );
 
+  const { items: reports } = await api('/reports?limit=50');
   const placed = reports.filter((r) => r.location && r.location.kind !== 'unplaced'
-    && Number.isFinite(r.location.latitude) && Number.isFinite(r.location.longitude));
+    && typeof r.location.latitude === 'number' && typeof r.location.longitude === 'number');
 
   const colour = { PUBLIC: '#35c48a', INTERNAL: '#4c8dff', CONFIDENTIAL: '#e0a33a', RESTRICTED: '#e0564a' };
   const mapElement = h('div', { class: 'map', id: 'sitmap-map' });
@@ -398,7 +356,6 @@ async function viewMap(main, version) {
   if (resources.map_tiles_url && typeof window.L !== 'undefined') {
     const latLngs = [];
     const map = window.L.map(mapElement, { attributionControl: true });
-    activeMap = map;
     const attribution = resources.map_tiles_url.startsWith('https://tile.openstreetmap.org/')
       || resources.map_tiles_url.startsWith('http://127.0.0.1:18090/tile/')
       ? '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
@@ -421,13 +378,13 @@ async function viewMap(main, version) {
             fillColor: '#4c8dff',
             fillOpacity: 0.12,
           }).addTo(map);
-        } else if (overlayLabel(object) && object.positions[0]) {
+        } else if (object.kind === 'text' && object.positions[0]) {
           const position = [object.positions[0].latitude, object.positions[0].longitude];
           latLngs.push(position);
           window.L.marker(position, {
             icon: window.L.divIcon({
               className: 'map-text-marker',
-              html: `<span>${escapeHtml(overlayLabel(object).slice(0, 40))}</span>`,
+              html: `<span>${escapeHtml((object.text || '').slice(0, 40))}</span>`,
               iconSize: null,
             }),
           }).addTo(map);
@@ -438,23 +395,13 @@ async function viewMap(main, version) {
     placed.forEach((r) => {
       const position = [r.location.latitude, r.location.longitude];
       latLngs.push(position);
-      const approximate = r.location.kind === 'town';
-      const radius = r.location.uncertainty_radius_m;
-      if (analyst && approximate && Number.isFinite(radius) && radius > 0) {
-        const area = window.L.circle(position, {
-          radius, color: '#e0a33a', fillOpacity: 0.1, interactive: false,
-        }).addTo(map);
-        const bounds = area.getBounds();
-        latLngs.push(bounds.getSouthWest(), bounds.getNorthEast());
-      }
       window.L.circleMarker(position, {
         radius: 6,
         color: '#0a0e17',
-        weight: approximate ? 2 : 1,
-        dashArray: approximate ? '3 3' : undefined,
+        weight: 1,
         fillColor: colour[r.handling.classification] || '#97a3b8',
         fillOpacity: 1,
-      }).bindPopup(`<strong>${escapeHtml(r.id)}</strong><br>${escapeHtml(t(`map.anchor.${r.location.kind}`))}<br>${escapeHtml(r.provenance.original_text)}`).addTo(map);
+      }).bindPopup(`<strong>${escapeHtml(r.id)}</strong><br>${escapeHtml(r.original_account || '')}`).addTo(map);
     });
 
     if (latLngs.length) {
@@ -472,27 +419,15 @@ async function viewMap(main, version) {
     svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
     const points = [];
     for (const r of placed) points.push([r.location.longitude, r.location.latitude]);
-    for (const layer of overlays.filter((item) => item.visible)) {
-      for (const object of layer.objects) {
-        for (const point of object.positions) points.push([point.longitude, point.latitude]);
-      }
-    }
+    for (const layer of overlays) for (const o of layer.objects) for (const p of o.positions) points.push([p.longitude, p.latitude]);
     let minLon = -10, maxLon = 30, minLat = 20, maxLat = 40;
     if (points.length) {
-      [minLon, minLat] = points[0];
-      [maxLon, maxLat] = points[0];
-      for (const [lon, lat] of points) {
-        minLon = Math.min(minLon, lon);
-        maxLon = Math.max(maxLon, lon);
-        minLat = Math.min(minLat, lat);
-        maxLat = Math.max(maxLat, lat);
-      }
-      const padX = Math.max(1, (maxLon - minLon) * 0.15);
-      const padY = Math.max(1, (maxLat - minLat) * 0.15);
-      minLon -= padX;
-      maxLon += padX;
-      minLat -= padY;
-      maxLat += padY;
+      const lons = points.map((p) => p[0]);
+      const lats = points.map((p) => p[1]);
+      const padX = Math.max(1, (Math.max(...lons) - Math.min(...lons)) * 0.15);
+      const padY = Math.max(1, (Math.max(...lats) - Math.min(...lats)) * 0.15);
+      minLon = Math.min(...lons) - padX; maxLon = Math.max(...lons) + padX;
+      minLat = Math.min(...lats) - padY; maxLat = Math.max(...lats) + padY;
     }
     const px = (lon) => ((lon - minLon) / (maxLon - minLon)) * W;
     const py = (lat) => H - ((lat - minLat) / (maxLat - minLat)) * H;
@@ -510,9 +445,9 @@ async function viewMap(main, version) {
             points: object.positions.map((p) => `${px(p.longitude)},${py(p.latitude)}`).join(' '),
             fill: 'rgba(76,141,255,0.12)', stroke: '#4c8dff', 'stroke-width': '1.5',
           });
-        } else if (overlayLabel(object) && object.positions[0]) {
+        } else if (object.kind === 'text' && object.positions[0]) {
           const tx = add('text', { x: px(object.positions[0].longitude), y: py(object.positions[0].latitude), fill: '#97a3b8', 'font-size': '12' });
-          tx.textContent = overlayLabel(object).slice(0, 40);
+          tx.textContent = (object.text || '').slice(0, 40);
         }
       }
     }
@@ -522,30 +457,12 @@ async function viewMap(main, version) {
         fill: colour[r.handling.classification] || '#97a3b8', stroke: '#0a0e17', 'stroke-width': '1',
       });
       const label = add('text', { x: px(r.location.longitude) + 8, y: py(r.location.latitude) + 4, fill: '#e6ecf5', 'font-size': '11' });
-      label.textContent = `r${i + 1} · ${t(`map.anchor.${r.location.kind}`)}`;
+      label.textContent = `r${i + 1}`;
     });
     mapElement.append(svg);
   }
 
   panel.append(h('p', { class: 'tile-note' }, t('ui.mapNote')));
-
-  if (analyst) {
-    const priority = { immediate: 0, priority: 1, routine: 2 };
-    const unplaced = reports.filter((r) => r.location.kind === 'unplaced')
-      .sort((a, b) => priority[a.handling.criticality] - priority[b.handling.criticality]);
-    const queue = h('section', { class: 'panel' }, h('h3', {}, t('map.queue')));
-    if (unplaced.length === 0) queue.append(h('p', { class: 'muted' }, t('map.queueEmpty')));
-    else queue.append(h('ul', { class: 'plain' }, unplaced.map((r) => h('li', { class: 'row' },
-      h('button', { type: 'button', class: 'ghost', onclick: () => {
-        currentReportId = r.id;
-        state.view = 'reports';
-        renderNav();
-        renderView();
-      } }, r.id),
-      h('span', { class: 'badge' }, t(`map.priority.${r.handling.criticality}`)),
-    ))));
-    main.append(queue);
-  }
 
   const list = h('div', { class: 'panel' }, h('h3', {}, `${t('nav.overlays')} (${overlays.length})`));
   if (overlays.length === 0) list.append(h('p', { class: 'muted' }, t('ui.noOverlays')));
@@ -557,43 +474,6 @@ async function viewMap(main, version) {
     ));
   }
   list.append(ul);
-  list.append(h('p', { class: 'muted' }, t(symbols.app6_available ? 'symbols.available' : 'symbols.planned')));
-  if (can('overlay.edit')) {
-    const layerSelect = h('select', { 'aria-label': t('nav.overlays') },
-      overlays.length ? overlays.map((layer) => h('option', { value: layer.id }, layer.name))
-        : h('option', { value: '' }, t('symbols.newLayer')));
-    const choices = [
-      ...symbols.presets.map((preset) => ({ label: preset.label, preset_id: preset.id })),
-      ...catalogEntries.map((entry) => ({ label: entry.label || entry.sidc, sidc: entry.sidc })),
-    ];
-    const symbolSelect = h('select', { 'aria-label': t('symbols.add') },
-      choices.map((choice, index) => h('option', { value: index },
-        choice.preset_id ? choice.label : `APP-6 · ${choice.label}`)));
-    const latitude = h('input', { type: 'number', step: 'any', required: true, min: -90, max: 90, placeholder: 'Latitude', 'aria-label': 'Latitude' });
-    const longitude = h('input', { type: 'number', step: 'any', required: true, min: -180, max: 180, placeholder: 'Longitude', 'aria-label': 'Longitude' });
-    const add = h('button', { type: 'submit' }, t('symbols.add'));
-    list.append(h('form', { class: 'row', onsubmit: async (event) => {
-      event.preventDefault();
-      add.disabled = true;
-      try {
-        if (!layerSelect.value) {
-          const layer = await api('/overlays', { method: 'POST', body: { name: t('symbols.newLayer') } });
-          layerSelect.append(h('option', { value: layer.id }, layer.name));
-          layerSelect.value = layer.id;
-        }
-        await api(`/overlays/${layerSelect.value}/objects`, {
-          method: 'POST',
-          body: { kind: 'symbol', ...choices[symbolSelect.value],
-            positions: [{ latitude: latitude.valueAsNumber, longitude: longitude.valueAsNumber }] },
-        });
-        renderView();
-      } catch (error) {
-        list.append(problemPanel(error));
-      } finally {
-        add.disabled = false;
-      }
-    } }, layerSelect, symbolSelect, latitude, longitude, add));
-  }
   main.append(list);
 }
 
@@ -604,29 +484,13 @@ async function viewProducts(main) {
     const type = h('select', {},
       ...[ 'daily_sitrep', 'weekly_trends', 'selected_area_assessment', 'early_warning_bulletin', 'intelligence_gaps_register' ]
         .map((x) => h('option', { value: x }, x)));
-    const area = h('select', { 'aria-label': t('product.area') },
-      h('option', { value: '' }, t('product.noArea')));
-    const boundaries = [];
-    if (can('overlay.read')) {
-      const layers = await api('/overlays');
-      for (const layer of layers) {
-        for (const polygon of layer.objects.filter((object) => object.kind === 'polygon')) {
-          area.append(h('option', { value: boundaries.length }, `${layer.name} · ${polygon.id}`));
-          boundaries.push({ layer_id: layer.id, object_id: polygon.id });
-        }
-      }
-    }
     const gen = h('button', { onclick: async () => {
       try {
-        const scope = {
-          period_start: '2026-11-01T00:00:00Z', period_end: '2026-11-30T23:59:59Z', layer: 'training-libya',
-          area_overlay: boundaries[area.value],
-        };
-        await api('/products', { method: 'POST', body: { type: type.value, scope } });
+        await api('/products', { method: 'POST', body: { type: type.value, scope: { period_start: '2026-11-01T00:00:00Z', period_end: '2026-11-30T23:59:59Z', layer: 'training-libya' } } });
         renderView();
       } catch (err) { main.append(problemPanel(err)); }
     } }, t('ui.generate'));
-    panel.append(h('div', { class: 'row' }, type, boundaries.length ? area : null, gen));
+    panel.append(h('div', { class: 'row' }, type, gen));
   }
   const table = h('table', {}, h('thead', {}, h('tr', {},
     h('th', {}, 'id'), h('th', {}, 'type'), h('th', {}, t('ui.status')), h('th', {}, t('ui.approved')), h('th', {}, t('ui.actions')),
@@ -1066,11 +930,6 @@ async function signIn(username, password) {
 
 async function signOut() {
   const revocation = api('/auth/session', { method: 'DELETE', signal: AbortSignal.timeout(3000) });
-  ++viewVersion;
-  activeMap?.remove();
-  activeMap = null;
-  currentReportId = null;
-  state.mapView = 'main';
   state.token = null;
   state.session = null;
   sessionStorage.removeItem('sitmap.token');

@@ -16,12 +16,13 @@ request:
     content: |-
       {
         "title": "string",
-        "classification": "CONFIDENTIAL",
+        "classification": "INTERNAL",
         "layer": "string",
         "checksum": "string",
-        "text": "string",
         "media_type": "string",
-        "chunk_size": 484
+        "text": "string",
+        "image_base64": "string",
+        "chunk_size": 9068
       }
 response:
   statusCode: 403

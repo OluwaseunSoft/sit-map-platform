@@ -27,13 +27,9 @@ response:
     content: |-
       {
         "locale": "ar",
-        "base_direction": "rtl",
+        "base_direction": "ltr",
         "messages": {
-          "key_0": "string",
-          "key_1": "string",
-          "key_2": "string",
-          "key_3": "string",
-          "key_4": "string"
+          "key_0": "string"
         }
       }
 order: 1000

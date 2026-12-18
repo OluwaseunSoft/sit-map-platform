@@ -27,6 +27,6 @@ response:
         "title": "Not configured",
         "status": 503,
         "code": "not_configured",
-        "detail": "OIDC configuration is incomplete."
+        "detail": "No machine-translation service is configured."
       }
 order: 4000

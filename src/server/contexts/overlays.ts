@@ -76,7 +76,7 @@ export function updateOverlay(access: AccessContext, owner: string, id: string, 
 const OBJECT_KINDS = ['polygon', 'text', 'symbol'] as const;
 
 /**
- * A catalog-backed symbol carries a SIDC supplied ready-made
+ * A symbol object carries a SIDC. The SIDC is either supplied ready-made
  * (validated through the APP-6 gate) or encoded here from the same affiliation
  * fields `POST /symbols/encode` accepts. Either way the gate governs it: a symbol
  * cannot be drawn before the edition is agreed, because a drawn symbol is a claim
@@ -108,7 +108,7 @@ function resolveSymbolSidc(body: Partial<OverlayObjectCreate>): string {
       {
         field: 'kind',
         message:
-          'An APP-6 symbol object requires a ratified APP-6 edition/profile and validated catalog (plan D-05). Use a basic preset while the gate is closed.',
+          'A symbol object requires a ratified APP-6 edition/profile and validated catalog (plan D-05). Use a preset label while the gate is closed.',
       },
     ]);
   }
@@ -177,24 +177,14 @@ export function addOverlayObject(access: AccessContext, owner: string, id: strin
 
   // Encoding/validating the SIDC can itself raise a typed validation error, so it
   // runs only after the shape checks pass.
-  const preset = body.preset_id === undefined ? undefined
-    : symbolCatalogStore.catalog().presets.find((entry) => entry.id === body.preset_id);
-  if (body.preset_id !== undefined) {
-    const sidcFields = ['sidc', 'affiliation', 'status', 'echelon', 'function_id'];
-    if (body.kind !== 'symbol' || !preset || sidcFields.some((key) => Object.hasOwn(body, key))) {
-      throw validationError([{ field: 'preset_id', message: 'Choose a known symbol preset without SIDC or encoding fields.' }]);
-    }
-  }
-  const sidc = body.kind === 'symbol' && !preset ? resolveSymbolSidc(body) : undefined;
-  const label = body.label ?? preset?.label;
+  const sidc = body.kind === 'symbol' ? resolveSymbolSidc(body) : undefined;
 
   const updated = overlayStore.addObject(id, {
     kind: body.kind!,
     ...(body.positions ? { positions: body.positions as Position[] } : {}),
     ...(body.text !== undefined ? { text: body.text } : {}),
     ...(sidc !== undefined ? { sidc } : {}),
-    ...(preset ? { preset_id: preset.id } : {}),
-    ...(label !== undefined ? { label } : {}),
+    ...(body.label !== undefined ? { label: body.label } : {}),
   });
   if (!updated) throw notFound('No overlay layer with that identifier.');
   return updated;

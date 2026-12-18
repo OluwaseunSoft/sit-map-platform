@@ -1,0 +1,39 @@
+$kind: http-example
+name: |
+  Denied. `code` is `policy_denied` when no policy permits the call, or
+  `permission_denied` when the caller lacks the ai.invoke permission.
+request:
+  url: "{{baseUrl}}/ai/gateway/invoke"
+  method: POST
+  headers:
+    - key: Authorization
+      value: Bearer <token>
+      description: "Added as a part of security scheme: bearer"
+    - key: Accept
+      value: application/json
+  body:
+    type: json
+    content: |-
+      {
+        "role": "VISION_MODEL",
+        "classification": "CONFIDENTIAL",
+        "task": "string",
+        "destination_id": "string",
+        "prompt_digest": "string"
+      }
+response:
+  statusCode: 403
+  statusText: Forbidden
+  headers:
+    Content-Type: application/json
+  body:
+    type: json
+    content: |-
+      {
+        "type": "https://sitmap.local/problems/policy-denied",
+        "title": "Policy denied",
+        "status": 403,
+        "code": "policy_denied",
+        "detail": "No AI policy permits this org, classification, role and endpoint."
+      }
+order: 3000

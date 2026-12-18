@@ -1,7 +1,7 @@
 $kind: http-request
 description: |
   Intake path for validated spreadsheet rows. The caller submits the sheet
-  as **values only** — CSV text or a base64 XLSX workbook with no formulas, macros or embedded
+  as **values only** — CSV text with no formulas, macros or embedded
   objects — because a spreadsheet is a transport format here, not a place
   to execute logic.
 

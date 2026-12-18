@@ -20,7 +20,6 @@ const MIME: Record<string, string> = {
   '.svg': 'image/svg+xml',
   '.png': 'image/png',
   '.ico': 'image/x-icon',
-  '.woff2': 'font/woff2',
   '.webmanifest': 'application/manifest+json',
 };
 
@@ -55,7 +54,7 @@ export async function serveStatic(webRoot: string, relPath: string, res: ServerR
   const type = MIME[extname(full).toLowerCase()] ?? 'application/octet-stream';
   // Leaflet positions layers with inline styles. Scripts and API calls are same-origin.
   const csp = "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; "
-    + "img-src 'self' data: https: http://127.0.0.1:* http://localhost:*; connect-src 'self'; font-src 'self'; "
+    + "img-src 'self' data: https: http://127.0.0.1:* http://localhost:*; connect-src 'self'; "
     + "base-uri 'none'; frame-ancestors 'none'; form-action 'self'";
   res.writeHead(200, {
     'Content-Type': type,

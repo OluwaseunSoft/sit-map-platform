@@ -33,7 +33,7 @@ response:
     type: json
     content: |-
       {
-        "category": "display",
+        "category": "ai_policy_visibility",
         "values": {
           "key_0": true,
           "key_1": 3573.1052700430155,

@@ -4,7 +4,8 @@ description: |
   earlier stages are complete (`409 stage_out_of_order` otherwise), so saved
   outputs are inspected before the next step.
 
-  Stages use fixed rules. A stage that failed with a *temporary* error may be retried;
+  Only the `analysis` stage may optionally use AI; every other stage is
+  rules-assisted. A stage that failed with a *temporary* error may be retried;
   a permanent failure may not (`409 stage_not_retryable`).
 
   If a pinned source has changed since the run was created, the run is stale
@@ -20,7 +21,7 @@ auth:
     token: "{{bearerToken}}"
 settings: {}
 examples: ./.resources/Execute one stage of a run (explicit action).resources/examples
-order: 6000
+order: 4000
 scripts:
   - type: beforeRequest
     language: text/javascript
@@ -42,4 +43,8 @@ scripts:
         pm.expect(stage.output.summary).to.be.a('string').and.not.empty;
         pm.expect(stage.attempts).to.have.length(1);
         pm.expect(stage.attempts[0].outcome).to.eql('success');
+      });
+
+      pm.test('a non-analysis stage never claims to have used AI', () => {
+        pm.expect(stage.output.used_ai).to.eql(false);
       });

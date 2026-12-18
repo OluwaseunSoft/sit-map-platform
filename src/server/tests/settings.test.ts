@@ -36,8 +36,15 @@ test('display settings expose the LTR/alignment direction as independent setting
   assert.equal(body.values.alignment, 'right');
 });
 
-test('settings access depends on permissions', async () => {
+test('field availability depends on permissions: an unreadable field is omitted, not blanked', async () => {
+  const operator = await login('usr_operator_dev');
   const reviewer = await login('usr_reviewer_dev');
+
+  // The AI visibility fields require ai.policy.read, which the operator has.
+  const opView = await (
+    await fetch(`${base}/settings/ai_policy_visibility`, { headers: { Authorization: `Bearer ${operator}` } })
+  ).json();
+  assert.ok('show_destinations' in opView.values);
 
   // A viewer lacks settings.read entirely and cannot read any category.
   const viewer = await login('usr_viewer_dev');
@@ -45,6 +52,8 @@ test('settings access depends on permissions', async () => {
   assert.equal(denied.status, 403);
   assert.equal((await denied.json()).code, 'permission_denied');
 
+  // The reviewer can read settings but lacks ai.policy.read? It has it; use intake_rules
+  // which carries a report.read-gated field, to show a field can be present here.
   const reviewView = await (
     await fetch(`${base}/settings/intake_rules`, { headers: { Authorization: `Bearer ${reviewer}` } })
   ).json();

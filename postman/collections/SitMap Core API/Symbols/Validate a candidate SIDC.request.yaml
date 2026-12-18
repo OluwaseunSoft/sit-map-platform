@@ -2,8 +2,8 @@ $kind: http-request
 description: |
   Checks a SIDC's structural shape and, **only when the APP-6 gate is open**,
   decodes its affiliation and status. While the gate is closed a
-  structurally valid SIDC is reported `valid: false` when the gate is
-  closed — structural shape is not certification.
+  structurally valid SIDC is reported `valid: false` with the reason that
+  the edition is undecided — structural shape is not certification.
 url: "{{baseUrl}}/symbols/validate-sidc"
 method: POST
 headers:

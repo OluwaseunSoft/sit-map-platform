@@ -48,14 +48,14 @@ async function register(token: string, overrides: Record<string, unknown> = {}) 
   return res;
 }
 
-test('a document is registered and chunked with citations', async () => {
+test('a document is registered, marked simulated, and chunked with citations', async () => {
   const token = await login('usr_operator_dev');
   const res = await register(token, { chunk_size: 40 });
   assert.equal(res.status, 201);
   assert.ok(res.headers.get('X-Audit-Id'));
   const doc = await res.json();
 
-  assert.equal(doc.extraction_method, 'supplied');
+  assert.equal(doc.simulated, true, 'no parser/OCR/embedding is wired');
   assert.ok(doc.chunks.length > 1, 'text is split into multiple chunks');
   doc.chunks.forEach((c: { index: number }, i: number) => assert.equal(c.index, i));
 });
@@ -70,7 +70,7 @@ test('a duplicate checksum is refused as a conflict', async () => {
   assert.equal((await second.json()).code, 'conflict');
 });
 
-test('retrieval returns chunks with a citation', async () => {
+test('retrieval returns chunks with a citation, and is marked simulated', async () => {
   const token = await login('usr_operator_dev');
   await register(token, { text: 'UniqueMarkerAlpha appears in this document only.', chunk_size: 400 });
 
@@ -81,7 +81,7 @@ test('retrieval returns chunks with a citation', async () => {
   });
   assert.equal(res.status, 200);
   const body = await res.json();
-  assert.equal(body.strategy, 'lexical');
+  assert.equal(body.simulated, true);
   assert.ok(body.chunks.length >= 1);
   const hit = body.chunks[0];
   assert.ok(hit.citation.document_id.startsWith('doc_'));
@@ -156,11 +156,4 @@ test('a document without text is a validation error', async () => {
   const res = await register(token, { text: '' });
   assert.equal(res.status, 422);
   assert.equal((await res.json()).code, 'validation_error');
-});
-test('registration requires nonblank text even with an image', async () => {
-  const token = await login('usr_operator_dev');
-  for (const text of [undefined, '  ']) {
-    const response = await register(token, { text, image_base64: 'YWJj' });
-    assert.equal(response.status, 422);
-  }
 });

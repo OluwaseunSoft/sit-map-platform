@@ -4,7 +4,7 @@ import { classificationDenied, layerScopeDenied, permissionDenied } from '../htt
 
 /**
  * Server-side access enforcement. The UI reflects permissions but never defines
- * them; every boundary (API, retrieval, export) re-checks scope here.
+ * them; every boundary (API, retrieval, AI, export) re-checks scope here.
  */
 
 export function requirePermission(access: AccessContext, permission: string): void {

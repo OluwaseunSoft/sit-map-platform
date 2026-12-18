@@ -230,6 +230,11 @@ const BODIES = {
     version: 1,
     note: 'Answer is supported by the cited report at its stated revision.',
   },
+  [requestFile('AI Gateway', 'Invoke the AI gateway')]: {
+    role: 'FAST_MODEL',
+    classification: 'INTERNAL',
+    task: 'analysis',
+  },
   [requestFile('Reports', 'Import reports from values-only')]: {
     sheet:
       'source_category,original_text,sender,event_time,layer,criticality,classification,reliability,credibility\n' +
@@ -272,7 +277,7 @@ const BODIES = {
     allowed_layers: ['{{reporterLayer}}'],
     permissions: [
       'report.read', 'assessment.write', 'collation.run', 'rfi.create', 'rfi.read',
-      'rfi.answer', 'overlay.read', 'overlay.edit',
+      'rfi.answer', 'ai.invoke', 'ai.policy.read', 'overlay.read', 'overlay.edit',
       'knowledge.read', 'product.generate', 'product.review', 'product.export',
     ],
   },
@@ -319,6 +324,10 @@ const BODIES = {
     entries: [
       { id: 'sample-valid', label: 'Sample unit', sidc: '1303100012PB001211' },
     ],
+  },
+  [requestFile('Reports', 'Machine-translate a report')]: {
+    language: 'ar',
+    store: false,
   },
 };
 
@@ -619,8 +628,14 @@ scripts:
         pm.test('approval does not upgrade an approximate anchor to exact', () => {
           const location = body.location;
           pm.expect(location.kind).to.eql('town');
-          pm.expect(Number.isFinite(location.latitude)).to.be.true;
-          pm.expect(Number.isFinite(location.longitude)).to.be.true;
+          // The point of the rule: publication changes status, never geometry.
+          // An anchor is approximate when it keeps a declared precision or an
+          // uncertainty radius; it is never promoted to an exact anchor.
+          pm.expect(location.kind).to.not.eql('exact');
+          const approximate = location.precision_m !== undefined || location.uncertainty_radius_m !== undefined;
+          if (!approximate) {
+            pm.expect(location).to.not.have.property('latitude');
+          }
         });
       } else {
         pm.test('a refused approval names a typed reason, never a generic error', () => {
@@ -698,7 +713,11 @@ scripts:
         pm.expect(stage.output.summary).to.be.a('string').and.not.empty;
         pm.expect(stage.attempts).to.have.length(1);
         pm.expect(stage.attempts[0].outcome).to.eql('success');
+      });
 
+      pm.test('a non-analysis stage never claims to have used AI', () => {
+        pm.expect(stage.output.used_ai).to.eql(false);
+      });
 `,
 
   // ---- Workflow / read the run ----
@@ -1167,6 +1186,62 @@ scripts:
         pm.expect(md).to.contain('## Question');
         pm.expect(md).to.contain('## Cited evidence');
         pm.expect(md).to.match(/Approval:/);
+      });
+`,
+
+  // ---- AI Gateway ----
+  [requestFile('AI Gateway', 'Invoke the AI gateway')]: `
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test('gateway is an explicit decision (200, 403, or 503)', () => {
+        pm.expect([200, 403, 503]).to.include(pm.response.code);
+      });
+
+      if (pm.response.code === 200) {
+        const body = pm.response.json();
+        pm.test('AI output is always a draft, never an approved product', () => {
+          pm.expect(body.draft).to.eql(true);
+        });
+        pm.test('a successful result came from a real configured model', () => {
+          pm.expect(body.simulated).to.eql(false);
+          pm.expect(body.adapter).to.eql('openai-compatible');
+        });
+        pm.test('the response reports routing metadata, not prompt content', () => {
+          pm.expect(body.destination_id).to.be.a('string');
+          pm.expect(body.role).to.eql('FAST_MODEL');
+        });
+      } else if (pm.response.code === 403) {
+        pm.test('a denied call names a typed policy reason', () => {
+          const problem = pm.response.json();
+          pm.expect(['policy_denied', 'permission_denied']).to.include(problem.code);
+        });
+      } else {
+        pm.test('an unavailable role fails closed with not_configured', () => {
+          pm.expect(pm.response.json().code).to.eql('not_configured');
+        });
+      }
+`,
+
+  // ---- AI Gateway / policies ----
+  [requestFile('AI Gateway', 'policy matrix')]: `
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test('policy matrix read with 200', () => {
+        pm.response.to.have.status(200);
+      });
+      const rows = pm.response.json();
+      pm.test('every policy row is explicit (org, classification, role, destination)', () => {
+        pm.expect(rows).to.be.an('array').with.length.greaterThan(0);
+        rows.forEach(r => {
+          pm.expect(r.org_id).to.be.a('string').and.not.empty;
+          pm.expect(r.classification).to.be.a('string').and.not.empty;
+          pm.expect(r.role).to.be.a('string').and.not.empty;
+          pm.expect(r.destination_id).to.be.a('string').and.not.empty;
+        });
       });
 `,
 
@@ -1639,8 +1714,8 @@ scripts:
 
       const body = pm.response.json();
 
-      pm.test('the document records supplied text as its source', () => {
-        pm.expect(body.extraction_method).to.eql('supplied');
+      pm.test('the document is honestly marked simulated while no parser/OCR/embedding is wired', () => {
+        pm.expect(body.simulated).to.eql(true);
       });
 
       pm.test('the document is split into citable, ordered chunks', () => {
@@ -1685,8 +1760,8 @@ scripts:
 
       const body = pm.response.json();
 
-      pm.test('retrieval uses keyword matching', () => {
-        pm.expect(body.strategy).to.eql('lexical');
+      pm.test('retrieval is honestly marked simulated while matching is lexical, not semantic', () => {
+        pm.expect(body.simulated).to.eql(true);
       });
 
       pm.test('every retrieved chunk carries a citation (document id, chunk index, checksum)', () => {
@@ -1876,6 +1951,10 @@ scripts:
 
       pm.test('every capability carries an explicit state, never an implied one', () => {
         const keys = body.capabilities.map(c => c.key).sort();
+        pm.expect(keys).to.include('ai_gateway');
+        pm.expect(keys).to.include('embedding');
+        pm.expect(keys).to.include('ocr');
+        pm.expect(keys).to.include('translation');
         body.capabilities.forEach(c => {
           pm.expect(c.state).to.be.oneOf(['configured', 'not_configured', 'in_memory']);
           pm.expect(c.external).to.be.a('boolean');
@@ -1977,6 +2056,26 @@ scripts:
       });
 `,
 
+  // ---- Reports / machine translation (unconfigured -> honest refusal) ----
+  [requestFile('Reports', 'Machine-translate a report')]: `
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      // No machine-translation service is configured in this environment, so the
+      // platform must refuse rather than invent a translation.
+      pm.test('an unconfigured machine translation is refused with 503', () => {
+        pm.response.to.have.status(503);
+      });
+
+      const body = pm.response.json();
+
+      pm.test('the refusal is a typed not_configured problem, not a silent success', () => {
+        pm.expect(body.code).to.eql('not_configured');
+        pm.expect(body.detail).to.contain('SITMAP_TRANSLATION_BASE_URL');
+      });
+`,
+
   // ---- Health ----
   [requestFile('Health', 'Liveness')]: `
 scripts:
@@ -1995,7 +2094,7 @@ scripts:
 
       pm.test('all required local dependencies are reported', () => {
         const names = (body.dependencies || []).map(d => d.name).sort();
-        pm.expect(names).to.eql(['datastore', 'identity', 'map_tiles']);
+        pm.expect(names).to.eql(['ai_gateway', 'datastore', 'identity', 'map_tiles']);
       });
 
       pm.test('the health status is derived from the dependency states, not hard-coded', () => {

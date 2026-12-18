@@ -14,41 +14,42 @@ request:
     content: |-
       {
         "title": "string",
-        "classification": "CONFIDENTIAL",
+        "classification": "INTERNAL",
         "layer": "string",
         "checksum": "string",
-        "text": "string",
         "media_type": "string",
-        "chunk_size": 484
+        "text": "string",
+        "image_base64": "string",
+        "chunk_size": 9068
       }
 response:
   statusCode: 201
   statusText: Created
   headers:
-    Location: https://PBNuYTRXMQSuRMyWRFflLGAf.avd,6Q1K8huF2sMs3J6DSi47CIxdkGtr4Yx
+    Location: https://WmesPWtMEZIeWKohfhGRzENfkHlLZE.mqrnBf+ilthHnaz5g.aJCpOVTGD
     X-Audit-Id: string
     Content-Type: application/json
   body:
     type: json
     content: |-
       {
-        "id": "doc_24bee46bef4154fbe1f08bca",
+        "id": "doc_83b13fa392b406d1286dc1d6",
         "title": "string",
         "classification": "CONFIDENTIAL",
         "layer": "string",
         "checksum": "string",
+        "simulated": false,
         "chunks": [
           {
-            "index": 5080,
+            "index": 3101,
             "text": "string"
           },
           {
-            "index": 9904,
+            "index": 82,
             "text": "string"
           }
         ],
-        "created_at": "2025-10-27T11:02:37.867Z",
-        "media_type": "string",
-        "extraction_method": "supplied"
+        "created_at": "1967-05-08T21:15:55.554Z",
+        "media_type": "string"
       }
 order: 1000

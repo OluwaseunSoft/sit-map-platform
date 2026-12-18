@@ -1,0 +1,40 @@
+$kind: http-example
+name: |
+  The requested capability is not configured on this deployment, or the configured service was unreachable. The platform denies rather than substituting a stub.
+request:
+  url: "{{baseUrl}}/reports/:reportId/translations/machine"
+  method: POST
+  headers:
+    - key: Authorization
+      value: Bearer <token>
+      description: "Added as a part of security scheme: bearer"
+    - key: Accept
+      value: application/json
+  pathVariables:
+    - key: reportId
+      value: rep_01f1c4d90ab34e21b7c8d9e0
+      disabled: false
+      description: (Required) Stable identifier of a report (not a revision).
+  body:
+    type: json
+    content: |-
+      {
+        "language": "ar",
+        "store": false
+      }
+response:
+  statusCode: 503
+  statusText: Service Unavailable
+  headers:
+    Content-Type: application/json
+  body:
+    type: json
+    content: |-
+      {
+        "type": "https://sitmap.local/problems/not-configured",
+        "title": "Not configured",
+        "status": 503,
+        "code": "not_configured",
+        "detail": "No machine-translation service is configured."
+      }
+order: 6000

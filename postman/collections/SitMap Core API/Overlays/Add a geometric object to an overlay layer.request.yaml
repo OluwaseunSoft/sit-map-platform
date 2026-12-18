@@ -1,6 +1,6 @@
 $kind: http-request
 description: |
-  Adds a polygon, text label, basic preset, or catalog-backed symbol to the overlay. A polygon requires at least
+  Adds a polygon or text label to the overlay. A polygon requires at least
   three positions. Coordinates are stored as given; no snapping or
   simplification is applied, so what an analyst drew is what others see.
 url: "{{baseUrl}}/overlays/{{overlayLayerId}}/objects"

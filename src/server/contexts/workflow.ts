@@ -6,8 +6,8 @@ import type {
   WorkflowRun,
   WorkflowRunCreate,
 } from '../domain.ts';
-import { STAGE_ORDER } from '../domain.ts';
-import { conflict, notFound, staleEvidence, stageNotRetryable, stageOutOfOrder, validationError } from '../http/errors.ts';
+import { AI_ELIGIBLE_STAGES, STAGE_ORDER } from '../domain.ts';
+import { notFound, staleEvidence, stageNotRetryable, stageOutOfOrder, validationError } from '../http/errors.ts';
 import { workflowStore } from '../store/workflowStore.ts';
 import { reportStore } from '../store/reportStore.ts';
 import { canSeeReport, requirePermission } from './access.ts';
@@ -19,7 +19,11 @@ function stageIndex(stageId: StageId): number {
 /**
  * Deterministic stage executor.
  *
- * Operators advance stages individually. An empty source set fails permanently.
+ * In this slice every stage is rules-assisted. The `analysis` stage is the only
+ * one *eligible* to use AI, but AI is not yet wired (WS-10), so it runs
+ * rules-assisted and records `used_ai: false` — honesty over appearance. A
+ * stage whose source set is empty fails permanently, which surfaces a genuine
+ * problem rather than fabricating an output.
  */
 function executeStageLogic(
   stageId: StageId,
@@ -29,7 +33,7 @@ function executeStageLogic(
 
   if (sources.length === 0) {
     return {
-      output: { summary: '', produced_at },
+      output: { summary: '', produced_at, used_ai: false },
       outcome: 'permanent_failure',
       error: 'No sources to process.',
     };
@@ -43,12 +47,14 @@ function executeStageLogic(
     reliability_credibility: 'Carried the recorded Admiralty grades unchanged; no new rating was invented.',
     location_review: 'Reviewed stated coordinates and provisional anchors; uncertainty retained.',
     correlation: `Correlated the ${sources.length} pinned report(s) by time, place and content.`,
-    analysis: 'Review the pinned reports and record your assessment in the product.',
+    analysis: 'Rules-assisted analytical summary of the pinned reporting.',
   };
+
   return {
     output: {
       summary: summaries[stageId],
       produced_at,
+      used_ai: false, // AI is not wired in this slice; never claim otherwise.
       data: { source_count: sources.length },
     },
     outcome: 'success',
@@ -125,7 +131,6 @@ export function runWorkflowStage(access: AccessContext, runId: string, stageId: 
   }
 
   const target = run.stages.find((s) => s.stage_id === stage)!;
-  if (target.status === 'complete') return run;
   const currentIndex = stageIndex(stage);
 
   // Retryability: a stage that failed permanently may not be retried.
@@ -149,40 +154,11 @@ export function runWorkflowStage(access: AccessContext, runId: string, stageId: 
   );
   if (!updated) throw notFound('No workflow run with that identifier.');
 
+  // Guard: only AI-eligible stages may ever report used_ai.
+  for (const s of updated.stages) {
+    if (s.output?.used_ai && !AI_ELIGIBLE_STAGES.includes(s.stage_id)) {
+      s.output.used_ai = false;
+    }
+  }
   return updated;
-}
-
-export function updateWorkflowProduct(
-  access: AccessContext,
-  actor: string,
-  runId: string,
-  input: unknown,
-  action: 'revise' | 'approve',
-): WorkflowRun {
-  requirePermission(access, action === 'approve' ? 'product.approve' : 'workflow.run');
-  const run = getWorkflowRun(access, runId);
-  const field = action === 'approve' ? 'note' : 'summary';
-  const body = input as Partial<{ version: number; note: string; summary: string }> | null;
-  const version = body?.version;
-  const text = body?.[field];
-  if (typeof version !== 'number' || !Number.isSafeInteger(version) || version < 1) {
-    throw validationError([{ field: 'version', message: 'A positive integer version is required.' }]);
-  }
-  if (typeof text !== 'string' || !text.trim()) {
-    throw validationError([{ field, message: 'Non-empty text is required.' }]);
-  }
-  if (run.stale) throw staleEvidence('The pinned sources have changed since this run was created.');
-  const versions = run.product_versions ?? [];
-  const current = versions.at(-1);
-  if (!current) throw conflict('Complete the run before revising or approving its product.');
-  if (version !== current.version) throw conflict('The workflow product version has changed.');
-
-  const now = new Date().toISOString();
-  if (action === 'approve') {
-    if (current.approval) return run;
-    current.approval = { reviewer: actor, note: text.trim(), approved_at: now };
-  } else {
-    versions.push({ version: current.version + 1, summary: text.trim(), revised_by: actor, created_at: now });
-  }
-  return workflowStore.saveProductVersions(runId, versions);
 }

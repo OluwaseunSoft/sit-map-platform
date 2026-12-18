@@ -3,7 +3,7 @@ import type { AuditEntry, ProblemCode } from '../domain.ts';
 /**
  * Audit trail.
  *
- * The plan (D4) requires that configuration changes and approvals be
+ * The plan (D4) requires that configuration changes, approvals and AI usage be
  * recorded with metadata but **never** prompt or secret content. This store is
  * the reader for that trail: entries carry a non-secret summary only, and the
  * caller decides what to display.

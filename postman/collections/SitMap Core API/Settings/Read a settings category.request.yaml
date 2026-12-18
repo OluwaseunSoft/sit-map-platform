@@ -1,6 +1,6 @@
 $kind: http-request
 description: |
-  Returns the settings for a category (for example,
+  Returns the settings for a category (for example, `ai_policy_visibility`,
   `display`, `intake_rules`). Fields the caller may not see are omitted
   rather than returned empty, so their absence is not a value.
 url: "{{baseUrl}}/settings/display"

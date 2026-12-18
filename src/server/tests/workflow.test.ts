@@ -111,7 +111,7 @@ test('stages must run in order', async () => {
   assert.equal((await res.json()).code, 'stage_out_of_order');
 });
 
-test('a stage saves its output and provenance', async () => {
+test('a stage saves its output and provenance; only analysis is AI-eligible', async () => {
   const token = await login('usr_operator_dev');
   const src = await makeReport(token);
   const run = await makeRun(token, [src.id]);
@@ -121,6 +121,7 @@ test('a stage saves its output and provenance', async () => {
   const body = await res.json();
   const stage = body.stages.find((s: { stage_id: string }) => s.stage_id === 'source_preservation');
   assert.equal(stage.status, 'complete');
+  assert.equal(stage.output.used_ai, false);
   assert.equal(stage.attempts.length, 1);
   assert.equal(stage.attempts[0].outcome, 'success');
 });
@@ -139,33 +140,9 @@ test('running every stage in order completes the run', async () => {
   }
   assert.equal(last.status, 'complete');
   assert.equal(last.stages.every((s: { status: string }) => s.status === 'complete'), true);
+  // analysis must still never claim AI until WS-10 is wired
   const analysis = last.stages.find((s: { stage_id: string }) => s.stage_id === 'analysis');
-  assert.match(analysis.output.summary, /Review the pinned reports/);
-  assert.equal(last.product_versions[0].version, 1);
-  assert.match(last.product_versions[0].summary, /pinned source/);
-
-  const reviewer = await login('usr_reviewer_dev');
-  const update = (action: string, actor: string, body: object) =>
-    fetch(`${base}/workflow-runs/${run.id}/product/${action}`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${actor}` },
-      body: JSON.stringify(body),
-    });
-  const approval = { version: 1, note: 'Reviewed pinned material.' };
-  assert.equal((await update('approval', token, approval)).status, 403);
-  const approved = await update('approval', reviewer, approval);
-  assert.equal(approved.status, 200);
-  const publication = (await approved.json()).product_versions[0].approval;
-  assert.equal(publication.reviewer, 'usr_reviewer_dev');
-  const retry = await update('approval', reviewer, { ...approval, note: 'Retry' });
-  assert.deepEqual((await retry.json()).product_versions[0].approval, publication);
-  const revised = await update('revisions', token, { version: 1, summary: 'Revised workflow findings.' });
-  assert.equal(revised.status, 201);
-  const { product_versions: versions } = await revised.json();
-  assert.deepEqual(versions[0].approval, publication);
-  assert.equal(versions[1].version, 2);
-  assert.equal(versions[1].approval, undefined);
-  assert.equal((await update('approval', reviewer, approval)).status, 409);
+  assert.equal(analysis.output.used_ai, false);
 });
 
 test('a pinned source moving makes the run stale and blocks stage execution', async () => {
@@ -202,7 +179,7 @@ test('the store marks a temporary failure retryable and a permanent one not retr
   const run = store.create('t', [{ report_id: 'rep_000000000000000000000001', revision: 1 }]);
 
   const failedTemp = store.executeStage(run.id, 'source_preservation', () => ({
-    output: { summary: '', produced_at: new Date().toISOString() },
+    output: { summary: '', produced_at: new Date().toISOString(), used_ai: false },
     outcome: 'temporary_failure',
     error: 'Transient upstream timeout.',
   }))!;
@@ -213,7 +190,7 @@ test('the store marks a temporary failure retryable and a permanent one not retr
 
   // A retry succeeds and clears the retryable marker.
   const retried = store.executeStage(run.id, 'source_preservation', () => ({
-    output: { summary: 'ok', produced_at: new Date().toISOString() },
+    output: { summary: 'ok', produced_at: new Date().toISOString(), used_ai: false },
     outcome: 'success',
   }))!;
   assert.equal(retried.stages[0].status, 'complete');
@@ -223,7 +200,7 @@ test('the store marks a temporary failure retryable and a permanent one not retr
   // A permanent failure is recorded as non-retryable.
   const permRun = store.create('p', [{ report_id: 'rep_000000000000000000000002', revision: 1 }]);
   const perm = store.executeStage(permRun.id, 'field_extraction', () => ({
-    output: { summary: '', produced_at: new Date().toISOString() },
+    output: { summary: '', produced_at: new Date().toISOString(), used_ai: false },
     outcome: 'permanent_failure',
     error: 'Malformed source.',
   }))!;

@@ -26,25 +26,26 @@ response:
     content: |-
       {
         "query": "string",
+        "simulated": true,
         "strategy": "lexical",
         "chunks": [
           {
             "text": "string",
             "citation": {
-              "document_id": "doc_63176e07c3e8ddfad7a1b7dd",
-              "chunk_index": 9738,
-              "checksum": "string",
-              "extraction_method": "supplied"
-            }
+              "document_id": "doc_334b6f459cd03eeb2a0c62b7",
+              "chunk_index": 2561,
+              "checksum": "string"
+            },
+            "score": 3015.163519885391
           },
           {
             "text": "string",
             "citation": {
-              "document_id": "doc_fd7fc9e96b4f90b65741558b",
-              "chunk_index": 2907,
-              "checksum": "string",
-              "extraction_method": "supplied"
-            }
+              "document_id": "doc_486e0c02dc632503be3cc1a0",
+              "chunk_index": 2192,
+              "checksum": "string"
+            },
+            "score": 1114.6930512040854
           }
         ]
       }

@@ -125,6 +125,7 @@ export type ProblemCode =
   | 'permission_denied'
   | 'classification_denied'
   | 'layer_scope_denied'
+  | 'policy_denied'
   | 'not_configured'
   | 'not_found'
   | 'duplicate_report'
@@ -220,6 +221,9 @@ export const STAGE_ORDER = [
 
 export type StageId = (typeof STAGE_ORDER)[number];
 
+/** Only this stage may optionally use AI. */
+export const AI_ELIGIBLE_STAGES: readonly StageId[] = ['analysis'];
+
 export type StageStatus = 'pending' | 'running' | 'complete' | 'failed';
 export type RunStatus = 'pending' | 'in_progress' | 'complete' | 'failed';
 
@@ -231,6 +235,7 @@ export interface PinnedSource {
 export interface StageOutput {
   summary: string;
   produced_at: string;
+  used_ai: boolean;
   data?: Record<string, unknown>;
 }
 
@@ -268,15 +273,6 @@ export interface WorkflowRun {
   stale: boolean;
   stale_reasons: string[];
   created_at: string;
-  product_versions?: WorkflowProductVersion[];
-}
-
-export interface WorkflowProductVersion {
-  version: number;
-  summary: string;
-  created_at: string;
-  revised_by?: string;
-  approval?: { reviewer: string; note: string; approved_at: string };
 }
 
 // ---------------------------------------------------------------------------
@@ -346,11 +342,6 @@ export interface ProductScope {
   period_end: string;
   layer?: string;
   area?: string;
-  area_overlay?: {
-    layer_id: string;
-    object_id: string;
-    positions?: Position[];
-  };
 }
 
 export interface ProductPinnedReport {
@@ -647,12 +638,63 @@ export interface Rfi {
 }
 
 // ---------------------------------------------------------------------------
+// AI gateway (WS-10) — Gateway → Policy → Router → Adapters. Fail-closed.
+// ---------------------------------------------------------------------------
+
+/** Logical model roles. Business logic never names a concrete provider. */
+export const AI_MODEL_ROLES = ['FAST_MODEL', 'REASONING_MODEL', 'VISION_MODEL'] as const;
+export type AiModelRole = (typeof AI_MODEL_ROLES)[number];
+
+export type AiDestinationKind = 'local' | 'cloud';
+
+export interface AiInvokeRequest {
+  role: AiModelRole;
+  classification: Classification;
+  task?: string;
+  destination_id?: string;
+  prompt_digest?: string;
+}
+
+export interface AiUsage {
+  input_tokens: number;
+  output_tokens: number;
+}
+
+export interface AiInvokeResult {
+  id: string;
+  role: AiModelRole;
+  draft: true;
+  simulated: boolean;
+  adapter: string;
+  destination_id: string;
+  destination_kind: AiDestinationKind;
+  provider: string;
+  model: string;
+  output: string;
+  usage: AiUsage;
+  latency_ms: number;
+  created_at: string;
+}
+
+export interface AiPolicy {
+  id: string;
+  org_id: string;
+  classification: Classification;
+  role: AiModelRole;
+  destination_id: string;
+  destination_kind: AiDestinationKind;
+  provider: string;
+  model: string;
+  vision?: boolean;
+  restricted_cloud_authorized?: boolean;
+}
+
+// ---------------------------------------------------------------------------
 // Spreadsheet import (WS-04) — values-only rows, validated per row.
 // ---------------------------------------------------------------------------
 
 export interface ReportImportRequest {
-  sheet?: string;
-  workbook_base64?: string;
+  sheet: string;
   dry_run?: boolean;
   delimiter?: string;
 }
@@ -681,7 +723,7 @@ export interface ReportImportResult {
 // Settings — configuration, never operational data.
 // ---------------------------------------------------------------------------
 
-export const SETTINGS_CATEGORIES = ['display', 'intake_rules'] as const;
+export const SETTINGS_CATEGORIES = ['ai_policy_visibility', 'display', 'intake_rules'] as const;
 export type SettingsCategory = (typeof SETTINGS_CATEGORIES)[number];
 
 export interface Settings {
@@ -718,7 +760,6 @@ export interface OverlayObject {
   text?: string;
   /** APP-6 symbol code, present only for `kind: 'symbol'`. */
   sidc?: string;
-  preset_id?: string;
   /** Free-text label rendered with the symbol. */
   label?: string;
   /** Index into the symbol modifier set the catalog defines (when gated open). */
@@ -730,7 +771,6 @@ export interface OverlayObjectCreate {
   positions?: Position[];
   text?: string;
   sidc?: string;
-  preset_id?: string;
   label?: string;
 }
 
@@ -769,7 +809,7 @@ export interface Document {
   layer: string;
   checksum: string;
   media_type?: string;
-  extraction_method?: 'supplied';
+  simulated: boolean;
   chunks: DocumentChunk[];
   created_at: string;
 }
@@ -788,12 +828,13 @@ export interface RetrievalCitation {
   document_id: string;
   chunk_index: number;
   checksum: string;
-  extraction_method?: Document['extraction_method'];
 }
 
 export interface RetrievedChunk {
   text: string;
   citation: RetrievalCitation;
+  /** Relevance score when embedding retrieval ran; lexical hits carry no score. */
+  score?: number;
 }
 
 export interface RetrieveRequest {
@@ -801,10 +842,12 @@ export interface RetrieveRequest {
   limit?: number;
 }
 
-export type RetrievalStrategy = 'lexical';
+export type RetrievalStrategy = 'lexical' | 'embedding';
 
 export interface RetrieveResult {
   query: string;
+  simulated: boolean;
+  /** Which retrieval actually ran. `embedding` only when a service is wired. */
   strategy: RetrievalStrategy;
   chunks: RetrievedChunk[];
 }
@@ -989,7 +1032,7 @@ export interface CatalogValidation {
 export type CapabilityState = 'configured' | 'not_configured' | 'in_memory';
 
 export interface Capability {
-  /** Stable key, e.g. `map_tiles`. */
+  /** Stable key, e.g. `ai_gateway`, `embedding`, `map_tiles`. */
   key: string;
   /** What this capability is for. */
   purpose: string;
@@ -1032,4 +1075,25 @@ export interface PresentationResources {
   /** Locales the server can serve a message catalog for. */
   locales: TranslationLanguage[];
   notes: string[];
+}
+
+// ---------------------------------------------------------------------------
+// Machine translation (WS-09) — declared, never mistaken for human review.
+// ---------------------------------------------------------------------------
+
+export interface MachineTranslationRequest {
+  language: TranslationLanguage;
+  /** Persist the produced translation as the report's translation for the language. */
+  store?: boolean;
+}
+
+export interface MachineTranslationResult {
+  report_id: string;
+  language: TranslationLanguage;
+  text: string;
+  is_translation: true;
+  /** Always machine-prefixed so a machine draft can never read as human work. */
+  translator: string;
+  simulated: boolean;
+  stored: boolean;
 }

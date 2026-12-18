@@ -1,8 +1,8 @@
 $kind: http-request
 description: |
-  Establish a session for an administrator principal, so the access, audit and
-  symbol-management surfaces run as a principal that may actually use them.
-  The operator session would only ever prove the denial path.
+  Establish a session for an administrator principal, so the access and audit
+  surfaces run as a principal that may actually read and change them. The
+  operator session would only ever prove the denial path.
 url: "{{baseUrl}}/auth/session"
 method: POST
 headers:

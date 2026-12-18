@@ -1,6 +1,5 @@
 import type {
   AccessContext,
-  Position,
   Product,
   ProductAlternatives,
   ProductApproval,
@@ -16,7 +15,6 @@ import { notFound, staleEvidence, validationError } from '../http/errors.ts';
 import { productStore } from '../store/productStore.ts';
 import { reportStore } from '../store/reportStore.ts';
 import { canSeeReport, requirePermission } from './access.ts';
-import { getOverlay } from './overlays.ts';
 
 function isValidIso(v: unknown): boolean {
   return typeof v === 'string' && !Number.isNaN(Date.parse(v));
@@ -45,11 +43,6 @@ function validateCreate(input: unknown) {
     if (!isValidIso(scope.period_end)) errors.push({ field: 'scope.period_end', message: 'Must be an ISO-8601 date-time.' });
     if (isValidIso(scope.period_start) && isValidIso(scope.period_end) && scope.period_start! > scope.period_end!) {
       errors.push({ field: 'scope.period_end', message: 'Period end must not precede period start.' });
-    }
-    const boundary = scope.area_overlay;
-    if (boundary !== undefined && (typeof boundary?.layer_id !== 'string' || !boundary.layer_id.trim()
-      || typeof boundary.object_id !== 'string' || !boundary.object_id.trim())) {
-      errors.push({ field: 'scope.area_overlay', message: 'Specify both a layer id and a polygon object id.' });
     }
   }
   // A dedicated format answers a question; without one the document has no subject.
@@ -90,38 +83,13 @@ function validateCreate(input: unknown) {
  * reporting is used — a product never silently includes raw pending noise when
  * a layer filter selects otherwise; the caller's scope is enforced throughout.
  */
-function polygonContains(polygon: Position[], latitude: number, longitude: number): boolean {
-  const reference = polygon[0].longitude;
-  const unwrap = (value: number) => ((value - reference + 540) % 360) - 180;
-  const queryX = unwrap(longitude);
-  let inside = false;
-  for (let index = 0; index < polygon.length; index++) {
-    const start = polygon[index];
-    const end = polygon[(index + 1) % polygon.length];
-    const startX = unwrap(start.longitude) - queryX;
-    const endX = unwrap(end.longitude) - queryX;
-    const startY = start.latitude - latitude;
-    const endY = end.latitude - latitude;
-    const cross = startX * endY - endX * startY;
-    if (Math.abs(cross) < 1e-10 && startX * endX <= 0 && startY * endY <= 0) return true;
-    if ((startY > 0) !== (endY > 0) && cross / (endY - startY) > 0) inside = !inside;
-  }
-  return inside;
-}
-
 function reportsInScope(access: AccessContext, scope: ProductScope) {
-  const all = reportStore.list({ limit: Number.MAX_SAFE_INTEGER }).items;
-  const polygon = scope.area_overlay?.positions;
+  const all = reportStore.list({ limit: 1000 }).items;
   return all.filter((r) => {
     if (!canSeeReport(access, r)) return false;
     if (scope.layer && r.handling.layer !== scope.layer) return false;
     const t = r.provenance.event_time ?? r.created_at;
     if (t < scope.period_start || t > scope.period_end) return false;
-    if (polygon) {
-      const { kind, latitude, longitude } = r.location;
-      return kind !== 'unplaced' && typeof latitude === 'number' && typeof longitude === 'number'
-        && polygonContains(polygon, latitude, longitude);
-    }
     return true;
   });
 }
@@ -269,20 +237,9 @@ function buildDedicatedSections(
   }
 }
 
-export function createProduct(access: AccessContext, owner: string, input: unknown): Product {
+export function createProduct(access: AccessContext, input: unknown): Product {
   requirePermission(access, 'product.generate');
   const body = validateCreate(input);
-  const boundary = body.scope.area_overlay;
-  if (boundary) {
-    const layer = getOverlay(access, owner, boundary.layer_id);
-    const polygon = layer.objects.find((object) => object.id === boundary.object_id && object.kind === 'polygon');
-    if (!polygon) throw notFound('No polygon with that identifier is visible in the selected overlay layer.');
-    body.scope = {
-      ...body.scope,
-      area: body.scope.area ?? layer.name,
-      area_overlay: { layer_id: layer.id, object_id: polygon.id, positions: polygon.positions },
-    };
-  }
 
   const scoped = reportsInScope(access, body.scope);
   const sections = isDedicatedFormat(body.type)

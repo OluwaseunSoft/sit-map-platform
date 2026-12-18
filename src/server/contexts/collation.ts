@@ -156,46 +156,6 @@ function diffCounts(current: CountBreakdown[], preceding: CountBreakdown[]): Cou
     .sort((a, b) => a.key.localeCompare(b.key));
 }
 
-function normalizeCandidateText(text: string): string {
-  return text.normalize('NFKC').toLowerCase().trim().replace(/\s+/gu, ' ');
-}
-
-function hasSimilarSender(reports: Report[]): boolean {
-  const names = new Set(reports.map((report) => normalizeCandidateText(report.provenance.sender))
-    .filter((name) => Array.from(name).length >= 5));
-  const substitutions = new Set<string>();
-  for (const name of names) {
-    const characters = Array.from(name);
-    for (let index = 0; index < characters.length; index++) {
-      const shorter = characters.slice(0, index).concat(characters.slice(index + 1)).join('');
-      const signature = `${index}:${shorter}`;
-      if (names.has(shorter) || substitutions.has(signature)) return true;
-      substitutions.add(signature);
-    }
-  }
-  return false;
-}
-
-function hasNearbyExactAnchors(reports: Report[]): boolean {
-  const rad = Math.PI / 180;
-  const threshold = Math.sin(1 / (2 * 6371)) ** 2;
-  const anchors = reports.flatMap(({ location }) =>
-    location.kind === 'exact' && typeof location.latitude === 'number' && typeof location.longitude === 'number'
-      ? [{ latitude: location.latitude * rad, longitude: location.longitude * rad }]
-      : []).sort((a, b) => a.latitude - b.latitude);
-  for (let left = 0; left < anchors.length; left++) {
-    const a = anchors[left];
-    for (let right = left + 1; right < anchors.length; right++) {
-      const b = anchors[right];
-      const latitudeTerm = Math.sin((b.latitude - a.latitude) / 2) ** 2;
-      if (latitudeTerm > threshold) break;
-      const longitudeTerm = Math.sin((b.longitude - a.longitude) / 2) ** 2;
-      if (latitudeTerm + Math.cos(a.latitude) * Math.cos(b.latitude) * longitudeTerm <= threshold) return true;
-    }
-  }
-  return false;
-}
-
 /**
  * Candidate findings: named rules that flag something worth a human look.
  * Every candidate is marked `assessed: false`; none is a conclusion.
@@ -250,32 +210,6 @@ function candidateFindings(
       id: nextId(),
       rule: 'unplaced_reporting',
       statement: `${unplaced} report(s) in the period have no resolved location; area comparisons are incomplete while they remain unplaced.`,
-      assessed: false,
-    });
-  }
-
-  const texts = scopedCurrent.map((report) => normalizeCandidateText(report.provenance.original_text)).filter(Boolean);
-  if (new Set(texts).size < texts.length) {
-    findings.push({
-      id: nextId(),
-      rule: 'repeated_text',
-      statement: 'Two or more reports contain the same normalized account text. Review whether they repeat a shared source.',
-      assessed: false,
-    });
-  }
-  if (hasNearbyExactAnchors(scopedCurrent)) {
-    findings.push({
-      id: nextId(),
-      rule: 'nearby_location',
-      statement: 'Two or more exact anchors are within one kilometre. Review whether the locations are related.',
-      assessed: false,
-    });
-  }
-  if (hasSimilarSender(scopedCurrent)) {
-    findings.push({
-      id: nextId(),
-      rule: 'similar_sender_name',
-      statement: 'Two or more distinct normalized sender names differ by one character. Check the original provenance.',
       assessed: false,
     });
   }

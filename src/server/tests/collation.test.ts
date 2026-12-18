@@ -28,7 +28,7 @@ async function login(username: string): Promise<string> {
 
 async function makeReport(
   token: string,
-  opts: { eventTime: string; sender?: string; layer?: string; classification?: string; kind?: string; text?: string } ,
+  opts: { eventTime: string; sender?: string; layer?: string; classification?: string; kind?: string } ,
 ) {
   const res = await fetch(`${base}/reports`, {
     method: 'POST',
@@ -36,7 +36,7 @@ async function makeReport(
     body: JSON.stringify({
       provenance: {
         source_category: 'field_report',
-        original_text: opts.text ?? `Observation ${Math.random()}`,
+        original_text: `Observation ${Math.random()}`,
         sender: opts.sender ?? `src-${Math.random()}`,
         event_time: opts.eventTime,
       },
@@ -151,24 +151,6 @@ test('the run states the count limitation honestly', async () => {
   const joined = run.limitations.join(' ');
   assert.match(joined, /not distinct incidents or unique persons/i);
   assert.match(joined, /ordinal/i);
-});
-
-test('collation flags repeated text, close exact anchors and similar sender names as unassessed', async () => {
-  const token = await login('usr_operator_dev');
-  await makeReport(token, { eventTime: '2026-12-05T09:00:00Z', sender: 'exercise-alfa', kind: 'exact', text: 'Test observation' });
-  await makeReport(token, { eventTime: '2026-12-06T09:00:00Z', sender: 'Exercise-AlfaX', kind: 'exact', text: 'TEST   OBSERVATION' });
-  const response = await fetch(`${base}/collation-runs`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-    body: JSON.stringify({ period_start: '2026-12-01T00:00:00Z', period_end: '2026-12-10T00:00:00Z' }),
-  });
-  assert.equal(response.status, 201);
-  const run = await response.json();
-  for (const rule of ['repeated_text', 'nearby_location', 'similar_sender_name']) {
-    const matches = run.candidate_findings.filter((finding: { rule: string }) => finding.rule === rule);
-    assert.equal(matches.length, 1, rule);
-    assert.equal(matches[0].assessed, false, rule);
-  }
 });
 
 test('a run is readable by id and by listing', async () => {

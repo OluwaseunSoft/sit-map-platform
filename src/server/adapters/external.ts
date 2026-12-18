@@ -1,7 +1,32 @@
+import { notConfigured } from '../http/errors.ts';
+import type { AiModelRole } from '../domain.ts';
+
+/**
+ * Shared seam for every external service the platform talks to.
+ *
+ * Design rules this module makes real:
+ *  - A service is either **configured** (a base URL is present in the
+ *    environment) or **not**. There is no third state and no default host.
+ *  - When a service is configured but unreachable, the call is refused with
+ *    `503 not_configured`. It never silently degrades to a local stub, because a
+ *    caller must never mistake a stub for a real model because the network
+ *    blipped.
+ *  - Nothing here is called unless the service is configured, so an unconfigured
+ *    deployment never attempts a network call.
+ *
+ * This is the same seam the AI gateway uses, factored out so embedding, OCR and
+ * machine translation behave identically and a capability report can describe
+ * every one of them truthfully.
+ */
+
 export interface ExternalConfig {
   /** Base URL with any trailing slashes removed. */
   url: string;
   apiKey?: string;
+}
+
+export interface AiRoleConfig extends ExternalConfig {
+  model: string;
 }
 
 /** Read a service's configuration from the environment, or null when unset. */
@@ -17,6 +42,39 @@ export function readConfig(urlVar: string, keyVar?: string): ExternalConfig | nu
 
 export function isConfigured(urlVar: string): boolean {
   return readConfig(urlVar) !== null;
+}
+
+export const AI_ROLE_ENV = {
+  FAST_MODEL: {
+    url: 'SITMAP_AI_FAST_BASE_URL',
+    key: 'SITMAP_AI_FAST_API_KEY',
+    model: 'SITMAP_AI_FAST_MODEL',
+  },
+  REASONING_MODEL: {
+    url: 'SITMAP_AI_REASONING_BASE_URL',
+    key: 'SITMAP_AI_REASONING_API_KEY',
+    model: 'SITMAP_AI_REASONING_MODEL',
+  },
+  VISION_MODEL: {
+    url: 'SITMAP_AI_VISION_BASE_URL',
+    key: 'SITMAP_AI_VISION_API_KEY',
+    model: 'SITMAP_AI_VISION_MODEL',
+  },
+} as const satisfies Record<AiModelRole, { url: string; key: string; model: string }>;
+
+/** Read one role's independently configured OpenAI-compatible destination. */
+export function readAiRoleConfig(role: AiModelRole): AiRoleConfig | null {
+  const env = AI_ROLE_ENV[role];
+  const config = readConfig(env.url, env.key);
+  const model = process.env[env.model]?.trim();
+  if (!config || !model) return null;
+  return { ...config, model };
+}
+
+/** Return the configured model ID, if present, for policy metadata. */
+export function configuredAiModel(role: AiModelRole): string | null {
+  const model = process.env[AI_ROLE_ENV[role].model]?.trim();
+  return model || null;
 }
 
 export async function readResponseJson(response: Response, limit: number): Promise<unknown> {
@@ -46,9 +104,64 @@ export async function readResponseJson(response: Response, limit: number): Promi
   return JSON.parse(Buffer.concat(chunks, size).toString('utf8'));
 }
 
+/**
+ * POST JSON to a configured service. A network failure or non-2xx response is a
+ * `503 not_configured` — the platform denies rather than pretending, so a
+ * failure upstream can never be presented as a successful result.
+ */
+export async function postJson<T>(
+  cfg: ExternalConfig,
+  path: string,
+  body: unknown,
+  what: string,
+): Promise<T> {
+  let res: Response;
+  try {
+    res = await fetch(`${cfg.url}${path}`, {
+      method: 'POST',
+      redirect: 'error',
+      signal: AbortSignal.timeout(60_000),
+      headers: {
+        'Content-Type': 'application/json',
+        ...(cfg.apiKey ? { Authorization: `Bearer ${cfg.apiKey}` } : {}),
+      },
+      body: JSON.stringify(body),
+    });
+  } catch {
+    throw notConfigured(`The configured ${what} service is unreachable.`);
+  }
+  if (!res.ok) {
+    await res.body?.cancel();
+    throw notConfigured(`The configured ${what} service returned HTTP ${res.status}.`);
+  }
+  try {
+    return (await readResponseJson(res, 16 * 1024 * 1024)) as T;
+  } catch {
+    throw notConfigured(`The configured ${what} service returned an invalid or oversized JSON response.`);
+  }
+}
+
+/** Cosine similarity of two equal-length vectors. Returns 0 for a zero vector. */
+export function cosineSimilarity(a: number[], b: number[]): number {
+  const n = Math.min(a.length, b.length);
+  let dot = 0;
+  let na = 0;
+  let nb = 0;
+  for (let i = 0; i < n; i += 1) {
+    dot += a[i] * b[i];
+    na += a[i] * a[i];
+    nb += b[i] * b[i];
+  }
+  if (na === 0 || nb === 0) return 0;
+  return dot / (Math.sqrt(na) * Math.sqrt(nb));
+}
+
 // Environment variable names, in one place so the capability report and each
 // adapter can never drift apart.
 export const SERVICE_ENV = {
+  embedding: { url: 'SITMAP_EMBEDDING_BASE_URL', key: 'SITMAP_EMBEDDING_API_KEY' },
+  ocr: { url: 'SITMAP_OCR_BASE_URL', key: 'SITMAP_OCR_API_KEY' },
+  translation: { url: 'SITMAP_TRANSLATION_BASE_URL', key: 'SITMAP_TRANSLATION_API_KEY' },
   datastore: { url: 'SITMAP_DATASTORE_URL', key: 'SITMAP_DATASTORE_API_KEY' },
 } as const;
 

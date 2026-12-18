@@ -25,6 +25,8 @@ body:
           "rfi.create",
           "rfi.read",
           "rfi.answer",
+          "ai.invoke",
+          "ai.policy.read",
           "overlay.read",
           "overlay.edit",
           "knowledge.read",

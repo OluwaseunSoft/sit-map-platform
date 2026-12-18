@@ -3,7 +3,8 @@ import { isIP } from 'node:net';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import type { ProblemCode, ProblemDetail } from '../domain.ts';
-import { ASSET_ENV, isConfigured } from '../adapters/external.ts';
+import { AI_MODEL_ROLES } from '../domain.ts';
+import { ASSET_ENV, SERVICE_ENV, isConfigured, readAiRoleConfig, readConfig } from '../adapters/external.ts';
 import { ApiError } from './errors.ts';
 import { serveStatic } from './static.ts';
 import {
@@ -33,7 +34,6 @@ import {
   getWorkflowRun,
   listWorkflowRuns,
   runWorkflowStage,
-  updateWorkflowProduct,
 } from '../contexts/workflow.ts';
 import {
   approveProduct,
@@ -59,6 +59,7 @@ import {
   getRfi,
   listRfis,
 } from '../contexts/rfis.ts';
+import { invokeAiGateway, listAiPolicies } from '../contexts/aiGateway.ts';
 import { getSettings, updateSettings } from '../contexts/settings.ts';
 import {
   addOverlayObject,
@@ -70,6 +71,7 @@ import {
 } from '../contexts/overlays.ts';
 import { getDocument, registerDocument, retrieveKnowledge } from '../contexts/knowledge.ts';
 import { getTranslations, putTranslation } from '../contexts/translations.ts';
+import { machineTranslate } from '../contexts/machineTranslation.ts';
 import { renderReport } from '../contexts/rendering.ts';
 import {
   encodeSidc,
@@ -132,6 +134,15 @@ async function dependencyStatus(): Promise<Array<{ name: string; status: 'ok' | 
     }
   };
 
+  const aiConfigs = AI_MODEL_ROLES.map((role) => readAiRoleConfig(role));
+  const aiProbes = await Promise.all(
+    aiConfigs.map((config) => config
+      ? probe(`${config.url}/models`, config.apiKey)
+      : Promise.resolve('unavailable' as const)),
+  );
+  const aiStatus = aiConfigs.every((config) => config !== null) && aiProbes.every((status) => status === 'ok')
+    ? 'ok'
+    : 'unavailable';
   const tiles = isConfigured(ASSET_ENV.map_tiles);
   const oidc = getOidcConfig();
   const oidcJwksUrl = getOidcJwksUrl();
@@ -148,6 +159,7 @@ async function dependencyStatus(): Promise<Array<{ name: string; status: 'ok' | 
     // Development uses local credentials; OIDC mode requires a reachable Keycloak issuer.
     { name: 'identity', status: identityStatus },
     { name: 'map_tiles', status: tiles ? 'ok' : 'unavailable' },
+    { name: 'ai_gateway', status: aiStatus },
   ];
 }
 
@@ -358,7 +370,7 @@ export function createApp() {
       }
 
       if (method === 'POST' && path === '/reports/import-excel') {
-        const result = await importReportsExcel(principal.access, await readJsonBody(req));
+        const result = importReportsExcel(principal.access, await readJsonBody(req));
         sendJson(res, 200, result, { 'X-Audit-Id': auditId() });
         return;
       }
@@ -400,6 +412,13 @@ export function createApp() {
       if (method === 'POST' && renderMatch) {
         const rendered = renderReport(principal.access, renderMatch[1], await readJsonBody(req));
         sendJson(res, 200, rendered);
+        return;
+      }
+
+      const machineTranslationMatch = path.match(/^\/reports\/(rep_[0-9a-f]{24})\/translations\/machine$/);
+      if (method === 'POST' && machineTranslationMatch) {
+        const result = await machineTranslate(principal.access, machineTranslationMatch[1], await readJsonBody(req));
+        sendJson(res, 200, result, { 'X-Audit-Id': auditId() });
         return;
       }
 
@@ -446,20 +465,6 @@ export function createApp() {
         return;
       }
 
-      const workflowProductMatch = path.match(/^\/workflow-runs\/(run_[0-9a-f]{24})\/product\/(revisions|approval)$/);
-      if (method === 'POST' && workflowProductMatch) {
-        const approval = workflowProductMatch[2] === 'approval';
-        const run = updateWorkflowProduct(
-          principal.access, principal.user.id, workflowProductMatch[1], await readJsonBody(req),
-          approval ? 'approve' : 'revise',
-        );
-        const version = run.product_versions!.at(-1)!.version;
-        audit(principal.user.id, approval ? 'workflow.product.approval' : 'workflow.product.revision',
-          run.id, `Workflow product version ${version}.`);
-        sendJson(res, approval ? 200 : 201, run, { 'X-Audit-Id': auditId() });
-        return;
-      }
-
       const runMatch = path.match(/^\/workflow-runs\/(run_[0-9a-f]{24})$/);
       if (method === 'GET' && runMatch) {
         sendJson(res, 200, getWorkflowRun(principal.access, runMatch[1]));
@@ -467,7 +472,7 @@ export function createApp() {
       }
 
       if (method === 'POST' && path === '/products') {
-        const product = createProduct(principal.access, principal.user.id, await readJsonBody(req));
+        const product = createProduct(principal.access, await readJsonBody(req));
         sendJson(res, 201, product, {
           Location: `/api/v1/products/${product.id}`,
           'X-Audit-Id': auditId(),
@@ -602,6 +607,25 @@ export function createApp() {
       const rfiMatch = path.match(/^\/rfis\/(rfi_[0-9a-f]{24})$/);
       if (method === 'GET' && rfiMatch) {
         sendJson(res, 200, getRfi(principal.access, rfiMatch[1]));
+        return;
+      }
+
+      if (method === 'POST' && path === '/ai/gateway/invoke') {
+        const result = await invokeAiGateway(principal.access, await readJsonBody(req));
+        // Usage metadata only: role, provider/model and token counts. The prompt
+        // and output are deliberately never written to the trail.
+        audit(
+          principal.user.id,
+          'ai.invoke',
+          result.destination_id,
+          `Invoked ${result.role} on ${result.provider}/${result.model}${result.simulated ? ' (simulated)' : ''}; ${result.usage.input_tokens + result.usage.output_tokens} token(s).`,
+        );
+        sendJson(res, 200, result, { 'X-Audit-Id': auditId() });
+        return;
+      }
+
+      if (method === 'GET' && path === '/ai/policies') {
+        sendJson(res, 200, listAiPolicies(principal.access));
         return;
       }
 
@@ -832,6 +856,7 @@ export function createApp() {
           'permission_denied',
           'classification_denied',
           'layer_scope_denied',
+          'policy_denied',
           'unauthenticated',
         ];
         if (actor && denialCodes.includes(err.code)) {

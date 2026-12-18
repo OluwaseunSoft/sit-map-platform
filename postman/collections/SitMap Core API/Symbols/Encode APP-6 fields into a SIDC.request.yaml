@@ -2,8 +2,8 @@ $kind: http-request
 description: |
   Encodes affiliation, status, echelon and a function/entity id into a
   SIDC. Encoding **requires the APP-6 gate to be open**: a produced code is
-  a claim about the recorded decision and catalog, so it is refused until
-  both are available.
+  accepted only when it is present in the catalog retained for the ratified
+  decision.
 url: "{{baseUrl}}/symbols/encode"
 method: POST
 headers:

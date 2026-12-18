@@ -1,6 +1,4 @@
 node_modules/
-/data/tiles/
-/data/osm/
 docs/
 *.log
 .env

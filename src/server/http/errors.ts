@@ -75,6 +75,9 @@ export const stageNotRetryable = (detail?: string) =>
 export const stageFailed = (detail?: string) =>
   new ApiError(409, 'stage_failed', 'Stage failed', detail);
 
+export const policyDenied = (detail?: string) =>
+  new ApiError(403, 'policy_denied', 'Policy denied', detail);
+
 export const conflict = (detail?: string) =>
   new ApiError(409, 'conflict', 'Conflict', detail);
 

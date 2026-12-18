@@ -1,12 +1,12 @@
 $kind: http-request
 description: ""
-url: "{{baseUrl}}/rfis?status=approved&priority=urgent"
+url: "{{baseUrl}}/rfis?status=approved&priority=routine"
 method: GET
 headers:
   Accept: application/json
 queryParams:
   status: approved
-  priority: urgent
+  priority: routine
 auth:
   type: bearer
   credentials:

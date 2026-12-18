@@ -22,165 +22,152 @@ response:
     content: |-
       [
         {
-          "id": "run_cf0762fcf786c92b6f458a33",
+          "id": "run_bc9750e8e60be6638a65a45c",
           "title": "string",
           "status": "pending",
           "stages": [
             {
-              "stage_id": "reliability_credibility",
-              "order": 5,
-              "status": "running",
+              "stage_id": "correlation",
+              "order": 7,
+              "status": "pending",
               "attempts": [
                 {
-                  "attempt": 9671,
+                  "attempt": 794,
                   "outcome": "temporary_failure",
-                  "at": "1972-08-29T17:32:36.025Z",
+                  "at": "1960-12-14T03:49:12.385Z",
                   "error": "string"
                 },
                 {
-                  "attempt": 7520,
-                  "outcome": "temporary_failure",
-                  "at": "2018-06-24T22:04:55.013Z",
+                  "attempt": 6517,
+                  "outcome": "permanent_failure",
+                  "at": "1976-11-15T11:28:03.601Z",
                   "error": "string"
                 }
               ],
               "output": {
                 "summary": "string",
-                "produced_at": "2005-12-10T17:18:17.649Z",
+                "produced_at": "1991-08-19T12:58:30.990Z",
+                "used_ai": false,
                 "data": {
-                  "key_0": "string"
+                  "key_0": "string",
+                  "key_1": false,
+                  "key_2": "string"
                 }
               },
               "last_error": "string",
               "retryable": false
             },
             {
-              "stage_id": "field_extraction",
-              "order": 5,
-              "status": "failed",
+              "stage_id": "classification",
+              "order": 3,
+              "status": "complete",
               "attempts": [
                 {
-                  "attempt": 3555,
-                  "outcome": "success",
-                  "at": "2021-05-18T23:25:41.894Z",
+                  "attempt": 1451,
+                  "outcome": "temporary_failure",
+                  "at": "2021-05-07T04:12:25.496Z",
                   "error": "string"
                 },
                 {
-                  "attempt": 9446,
-                  "outcome": "temporary_failure",
-                  "at": "2023-07-06T09:41:55.199Z",
+                  "attempt": 7176,
+                  "outcome": "success",
+                  "at": "2018-09-03T23:27:33.838Z",
                   "error": "string"
                 }
               ],
               "output": {
                 "summary": "string",
-                "produced_at": "2009-08-02T02:29:24.306Z",
+                "produced_at": "1986-01-21T23:21:59.264Z",
+                "used_ai": false,
                 "data": {
-                  "key_0": true
+                  "key_0": 503,
+                  "key_1": "string",
+                  "key_2": 8273,
+                  "key_3": false
                 }
               },
               "last_error": "string",
-              "retryable": true
+              "retryable": false
             }
           ],
           "pinned_sources": [
             {
-              "report_id": "rep_a11568d6e21ae7be132141f1",
-              "revision": 7502
+              "report_id": "rep_5a8e9baa98dc33e7e9bc9699",
+              "revision": 8027
             },
             {
-              "report_id": "rep_280875fa0d34954f1e315d85",
-              "revision": 3989
+              "report_id": "rep_d328d71537769b49c8c5fd73",
+              "revision": 8356
             }
           ],
-          "stale": false,
-          "created_at": "2005-07-29T06:17:25.313Z",
-          "product_versions": [
-            {
-              "version": 1367,
-              "summary": "string",
-              "created_at": "2021-04-27T10:18:50.566Z",
-              "revised_by": "string",
-              "approval": {
-                "reviewer": "string",
-                "note": "string",
-                "approved_at": "1982-01-26T00:28:03.544Z"
-              }
-            },
-            {
-              "version": 8295,
-              "summary": "string",
-              "created_at": "1974-03-27T07:21:39.389Z",
-              "revised_by": "string",
-              "approval": {
-                "reviewer": "string",
-                "note": "string",
-                "approved_at": "1981-05-30T12:50:08.685Z"
-              }
-            }
-          ],
+          "stale": true,
+          "created_at": "1972-12-07T16:57:12.316Z",
           "stale_reasons": [
             "string",
             "string"
           ]
         },
         {
-          "id": "run_77dbdfcfd13d8f4d078510ec",
+          "id": "run_2611928d9569a98606b39c30",
           "title": "string",
-          "status": "complete",
+          "status": "failed",
           "stages": [
             {
-              "stage_id": "classification",
-              "order": 4,
+              "stage_id": "analysis",
+              "order": 2,
               "status": "failed",
               "attempts": [
                 {
-                  "attempt": 7364,
-                  "outcome": "permanent_failure",
-                  "at": "1966-07-12T12:24:23.909Z",
+                  "attempt": 9215,
+                  "outcome": "temporary_failure",
+                  "at": "1964-09-22T21:22:34.831Z",
                   "error": "string"
                 },
                 {
-                  "attempt": 6966,
-                  "outcome": "temporary_failure",
-                  "at": "1985-12-29T09:12:13.016Z",
+                  "attempt": 6643,
+                  "outcome": "permanent_failure",
+                  "at": "1947-01-30T18:23:01.526Z",
                   "error": "string"
                 }
               ],
               "output": {
                 "summary": "string",
-                "produced_at": "1990-10-08T05:11:00.051Z",
+                "produced_at": "1956-07-10T16:46:24.311Z",
+                "used_ai": true,
                 "data": {
-                  "key_0": "string",
-                  "key_1": false
+                  "key_0": 8099.074263591319,
+                  "key_1": true
                 }
               },
               "last_error": "string",
               "retryable": false
             },
             {
-              "stage_id": "reliability_credibility",
-              "order": 5,
-              "status": "complete",
+              "stage_id": "source_preservation",
+              "order": 4,
+              "status": "failed",
               "attempts": [
                 {
-                  "attempt": 9655,
-                  "outcome": "success",
-                  "at": "2025-10-12T08:04:52.995Z",
+                  "attempt": 556,
+                  "outcome": "permanent_failure",
+                  "at": "2001-12-11T03:09:41.892Z",
                   "error": "string"
                 },
                 {
-                  "attempt": 9306,
-                  "outcome": "temporary_failure",
-                  "at": "2025-08-15T18:54:55.811Z",
+                  "attempt": 426,
+                  "outcome": "success",
+                  "at": "1979-02-12T11:37:28.762Z",
                   "error": "string"
                 }
               ],
               "output": {
                 "summary": "string",
-                "produced_at": "1988-03-21T00:20:38.624Z",
+                "produced_at": "2010-09-23T23:44:03.430Z",
+                "used_ai": false,
                 "data": {
-                  "key_0": 4389
+                  "key_0": 3836.482083424926,
+                  "key_1": 1623.0112547054887,
+                  "key_2": false
                 }
               },
               "last_error": "string",
@@ -189,40 +176,16 @@ response:
           ],
           "pinned_sources": [
             {
-              "report_id": "rep_8fae0e68f3d27e574e64136c",
-              "revision": 2742
+              "report_id": "rep_acc1fb8b991b456025b36da0",
+              "revision": 9451
             },
             {
-              "report_id": "rep_db29cb64d52775137a23916a",
-              "revision": 2570
+              "report_id": "rep_76f5232d13fe934ea53cb8af",
+              "revision": 6210
             }
           ],
-          "stale": true,
-          "created_at": "1994-11-03T10:48:18.168Z",
-          "product_versions": [
-            {
-              "version": 4272,
-              "summary": "string",
-              "created_at": "2018-12-17T00:25:08.960Z",
-              "revised_by": "string",
-              "approval": {
-                "reviewer": "string",
-                "note": "string",
-                "approved_at": "1982-05-05T21:41:55.831Z"
-              }
-            },
-            {
-              "version": 7554,
-              "summary": "string",
-              "created_at": "1986-06-11T19:41:49.461Z",
-              "revised_by": "string",
-              "approval": {
-                "reviewer": "string",
-                "note": "string",
-                "approved_at": "2019-07-08T10:38:06.400Z"
-              }
-            }
-          ],
+          "stale": false,
+          "created_at": "1965-05-28T18:54:56.170Z",
           "stale_reasons": [
             "string",
             "string"

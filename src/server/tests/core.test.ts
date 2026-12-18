@@ -52,7 +52,7 @@ test('health reports every required local dependency, and fails degraded when on
   const body = await res.json();
   assert.deepEqual(
     body.dependencies.map((d: { name: string }) => d.name).sort(),
-    ['datastore', 'identity', 'map_tiles'],
+    ['ai_gateway', 'datastore', 'identity', 'map_tiles'],
   );
   // Every dependency state is one of the two defined states — never a bare 'ok'
   // that hides an unconfigured service.

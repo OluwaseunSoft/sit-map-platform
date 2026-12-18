@@ -3,8 +3,10 @@ import type { Document, DocumentChunk } from '../domain.ts';
 /**
  * Knowledge store (WS-11 boundary).
  *
- * Registers documents with a checksum, records how their text was obtained,
- * and splits the text into citable chunks.
+ * Registers documents with a checksum and splits their supplied text into
+ * citable chunks. No parser, OCR or embedding engine is wired in this slice;
+ * chunking is naive splitting of the text the caller provided, and documents are
+ * marked `simulated: true` so a chunk is never mistaken for model-derived text.
  * In-memory placeholder pending the Gate G1 / G5 decisions.
  */
 
@@ -43,7 +45,6 @@ export class KnowledgeStore {
       checksum: string;
       media_type?: string;
       text: string;
-      extraction_method: NonNullable<Document['extraction_method']>;
       chunk_size?: number;
     },
     now = new Date().toISOString(),
@@ -55,7 +56,7 @@ export class KnowledgeStore {
       layer: input.layer,
       checksum: input.checksum,
       ...(input.media_type ? { media_type: input.media_type } : {}),
-      extraction_method: input.extraction_method,
+      simulated: true, // no parser/OCR/embedding wired in this slice.
       chunks: chunkText(input.text, input.chunk_size ?? 400),
       created_at: now,
     };

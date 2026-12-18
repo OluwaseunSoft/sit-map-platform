@@ -35,8 +35,8 @@ scripts:
 
       const body = pm.response.json();
 
-      pm.test('retrieval uses keyword matching', () => {
-        pm.expect(body.strategy).to.eql('lexical');
+      pm.test('retrieval is honestly marked simulated while matching is lexical, not semantic', () => {
+        pm.expect(body.simulated).to.eql(true);
       });
 
       pm.test('every retrieved chunk carries a citation (document id, chunk index, checksum)', () => {

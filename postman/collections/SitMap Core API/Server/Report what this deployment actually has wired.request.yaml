@@ -1,7 +1,7 @@
 $kind: http-request
 description: |
   A truthful self-description of the process: for each external service
-  (datastore) and each
+  (datastore, AI gateway, embedding, OCR, machine translation) and each
   static asset origin (map tiles, style, sprites, fonts) it reports whether
   that capability is configured. No service is called to produce it; states
   reflect configuration only. Gated on `settings.read` because it reveals
@@ -34,6 +34,10 @@ scripts:
 
       pm.test('every capability carries an explicit state, never an implied one', () => {
         const keys = body.capabilities.map(c => c.key).sort();
+        pm.expect(keys).to.include('ai_gateway');
+        pm.expect(keys).to.include('embedding');
+        pm.expect(keys).to.include('ocr');
+        pm.expect(keys).to.include('translation');
         body.capabilities.forEach(c => {
           pm.expect(c.state).to.be.oneOf(['configured', 'not_configured', 'in_memory']);
           pm.expect(c.external).to.be.a('boolean');

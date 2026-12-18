@@ -4,7 +4,7 @@ description: |
   validates the issuer, audience, signature, and expiry before resolving
   SitMap-owned roles, permissions, clearance and layer scope. The access
   token form is supported for trusted API clients; browser clients should
-  use the authorization-code form. Development mode returns HTTP 401.
+  use the authorization-code form.
 url: "{{baseUrl}}/auth/oidc/session"
 method: POST
 headers:
@@ -15,7 +15,7 @@ body:
   content: |-
     {
       "code": "string",
-      "redirect_uri": "https://bGXLKVQdRgTXQxpPwhhSXdcjFkQfbQzG.lpCTW4kpme9INkaCu5XG.vv5.XWg0.uyYftIN3LZk",
+      "redirect_uri": "http://mGe.ugzkY1ZgRRvin7jnLmX2TJbFW1U0RdJ",
       "code_verifier": "string"
     }
 settings: {}

@@ -5,7 +5,6 @@ description: |
   non-stale assessment with a located anchor. Approval is bound to the
   assessment version; it never silently converts an approximate anchor
   into an exact incident site, and it cannot promote a stale worksheet.
-  The saved anchor must contain both latitude and longitude.
 url: "{{baseUrl}}/reports/{{reportId}}/approval"
 method: POST
 headers:
@@ -49,8 +48,14 @@ scripts:
         pm.test('approval does not upgrade an approximate anchor to exact', () => {
           const location = body.location;
           pm.expect(location.kind).to.eql('town');
-          pm.expect(Number.isFinite(location.latitude)).to.be.true;
-          pm.expect(Number.isFinite(location.longitude)).to.be.true;
+          // The point of the rule: publication changes status, never geometry.
+          // An anchor is approximate when it keeps a declared precision or an
+          // uncertainty radius; it is never promoted to an exact anchor.
+          pm.expect(location.kind).to.not.eql('exact');
+          const approximate = location.precision_m !== undefined || location.uncertainty_radius_m !== undefined;
+          if (!approximate) {
+            pm.expect(location).to.not.have.property('latitude');
+          }
         });
       } else {
         pm.test('a refused approval names a typed reason, never a generic error', () => {

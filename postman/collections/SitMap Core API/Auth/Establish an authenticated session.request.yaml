@@ -1,11 +1,9 @@
 $kind: http-request
 description: |
-  Authenticates a user and returns a session token plus the resolved access
-  context (membership, roles, permissions, clearance, allowed layers).
-  The self-contained development build checks local accounts; production
-  disables local registration and credentials and accepts only tokens
-  from the configured OIDC provider. Access scope is resolved server-side
-  and is authoritative for every later request.
+  Authenticates a user against the owner's configured identity service and
+  returns a session token plus the resolved access context (membership,
+  roles, permissions, clearance, allowed layers). Access scope is resolved
+  server-side and is authoritative for every later request.
 url: "{{baseUrl}}/auth/session"
 method: POST
 headers:
@@ -20,7 +18,7 @@ body:
       }
 settings: {}
 examples: ./.resources/Establish an authenticated session.resources/examples
-order: 4000
+order: 1000
 scripts:
   - type: afterResponse
     language: text/javascript

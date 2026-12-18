@@ -1,8 +1,7 @@
 $kind: http-request
 description: |
   Creates an RFI in `open` status. A question must be specific enough to
-  answer from evidence; an RFI is a request, not a conclusion. Optional
-  coordinates can identify the location the question concerns.
+  answer from evidence; an RFI is a request, not a conclusion.
 url: "{{baseUrl}}/rfis"
 method: POST
 headers:

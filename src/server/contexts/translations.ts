@@ -10,7 +10,7 @@ import { getReport } from './reports.ts';
  * Report language is independent of dashboard language. A translation is marked
  * `is_translation: true`, cites the revision it was made from, and never changes
  * the original account — the source text, grades and classification are read
- * back verbatim. Operators supply the translated text.
+ * back verbatim. Machine translation must declare itself via `translator`.
  */
 
 const LANGUAGES = ['en', 'ar'];

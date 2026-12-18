@@ -20,11 +20,11 @@ response:
         "status": "ok",
         "dependencies": [
           {
-            "name": "map_tiles",
-            "status": "unavailable"
+            "name": "ai_gateway",
+            "status": "ok"
           },
           {
-            "name": "datastore",
+            "name": "ai_gateway",
             "status": "ok"
           }
         ]

@@ -1,0 +1,49 @@
+$kind: http-example
+name: The AI policy rows.
+request:
+  url: "{{baseUrl}}/ai/policies"
+  method: GET
+  headers:
+    - key: Authorization
+      value: Bearer <token>
+      description: "Added as a part of security scheme: bearer"
+    - key: Accept
+      value: application/json
+  body:
+    type: text
+    content: ""
+response:
+  statusCode: 200
+  statusText: OK
+  headers:
+    Content-Type: application/json
+  body:
+    type: json
+    content: |-
+      [
+        {
+          "id": "string",
+          "org_id": "string",
+          "classification": "CONFIDENTIAL",
+          "role": "REASONING_MODEL",
+          "destination_id": "string",
+          "destination_kind": "cloud",
+          "provider": "string",
+          "model": "string",
+          "vision": false,
+          "restricted_cloud_authorized": false
+        },
+        {
+          "id": "string",
+          "org_id": "string",
+          "classification": "RESTRICTED",
+          "role": "REASONING_MODEL",
+          "destination_id": "string",
+          "destination_kind": "local",
+          "provider": "string",
+          "model": "string",
+          "vision": true,
+          "restricted_cloud_authorized": false
+        }
+      ]
+order: 1000
