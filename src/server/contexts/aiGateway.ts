@@ -1,3 +1,4 @@
+import { timedAi } from '../logging.ts';
 import type {
   AccessContext,
   AiInvokeRequest,
@@ -19,6 +20,10 @@ import { testRole } from '../store/aiSettings.ts';
 import { getReport } from './reports.ts';
 
 export async function testAiConnection(input: unknown) {
+  return timedAi('models', () => verifyModels(input));
+}
+
+async function verifyModels(input: unknown) {
   const { url, apiKey, model } = testRole(input);
   const signal = AbortSignal.timeout(8000);
   const timeout = 'The provider did not return its model list within 8 seconds.';
@@ -109,7 +114,11 @@ interface AdapterResult {
  * it does not run unless configured, and if configured but failing it throws so
  * the gateway denies rather than pretending.
  */
-async function openAiCompatibleAdapter(
+function openAiCompatibleAdapter(...args: Parameters<typeof complete>) {
+  return timedAi('completion', () => complete(...args));
+}
+
+async function complete(
   request: AiInvokeRequest,
   cfg: AiRoleConfig,
   instructions: string,

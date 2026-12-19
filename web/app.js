@@ -998,7 +998,10 @@ function gatewayPanel(settings) {
       h('option', { value: 'custom' }, tr('Custom · OpenAI compatible', 'مخصص · متوافق مع OpenAI')),
       h('option', { value: 'ollama' }, 'Ollama'), h('option', { value: 'openai' }, 'OpenAI'));
     provider.value = config.provider;
+    const openaiUrl = 'https://api.openai.com/v1';
+    const initialUrl = config.url || (config.provider === 'openai' ? openaiUrl : '');
     const url = h('input', { type: 'url', dir: 'ltr', value: config.url, placeholder: 'http://127.0.0.1:11434/v1' });
+    url.value = initialUrl;
     const model = h('input', { dir: 'ltr', value: config.model, placeholder: tr('Exact model ID', 'معرّف النموذج') });
     const key = h('input', { type: 'password', dir: 'ltr', autocomplete: 'new-password' });
     const remove = h('input', { type: 'checkbox' });
@@ -1008,7 +1011,7 @@ function gatewayPanel(settings) {
     const result = h('span', { role: 'status', class: 'muted' });
     const test = h('button', { class: 'ghost' }, tr('Test connection', 'اختبار الاتصال'));
     function destinationChanged() {
-      const same = config.url === url.value.trim() && config.provider === provider.value;
+      const same = initialUrl === url.value.trim() && config.provider === provider.value;
       key.value = '';
       key.disabled = remove.checked = false;
       key.placeholder = same && config.hasKey ? tr('Saved · leave blank to keep', 'محفوظ · اتركه فارغاً للاحتفاظ به')
@@ -1019,15 +1022,23 @@ function gatewayPanel(settings) {
     }
     destinationChanged();
     provider.onchange = () => {
-      url.value = { openai: 'https://api.openai.com/v1', ollama: 'http://127.0.0.1:11434/v1', custom: '' }[provider.value];
+      url.value = { openai: openaiUrl, ollama: 'http://127.0.0.1:11434/v1', custom: '' }[provider.value];
       destinationChanged();
     };
     url.oninput = destinationChanged;
-    remove.onchange = () => { key.value = ''; key.disabled = remove.checked; };
+    const clearingOpenAI = () => remove.checked && provider.value === 'openai';
+    remove.onchange = () => {
+      key.value = '';
+      key.disabled = remove.checked;
+      if (clearingOpenAI()) status.textContent = tr(
+        'Saving will clear this OpenAI model. Turn off Enable AI if this is your only model.',
+        'سيؤدي الحفظ إلى حذف إعدادات هذا النموذج. أوقف الذكاء الاصطناعي إذا كان هذا نموذجك الوحيد.');
+    };
     const read = () => ({
-      role, provider: provider.value, url: url.value.trim(), model: model.value.trim(),
+      role, provider: provider.value, url: clearingOpenAI() ? '' : url.value.trim(),
+      model: clearingOpenAI() ? '' : model.value.trim(),
       classifications: levels.filter(box => box.checked).map(box => box.value),
-      ...(remove.checked || key.value ? { apiKey: key.value } : {}),
+      ...(remove.checked ? { apiKey: '' } : key.value ? { apiKey: key.value.trim() || key.value } : {}),
     });
     const original = JSON.stringify(read());
     test.onclick = async () => {
@@ -1036,12 +1047,17 @@ function gatewayPanel(settings) {
       result.textContent = tr('Checking model…', 'جارٍ فحص النموذج…');
       try {
         await api('/ai/settings/test', { method: 'POST', body });
-        result.textContent = tr('Connected · model found', 'تم الاتصال والعثور على النموذج');
+        result.textContent = JSON.stringify(body) === original
+          ? tr('Connected · model found', 'تم الاتصال والعثور على النموذج')
+          : tr('Connected · changes are not saved. Click Save gateway settings.', 'تم الاتصال. احفظ إعدادات البوابة لتطبيق التغييرات.');
       } catch (err) { result.textContent = message(err); }
       finally { test.disabled = false; }
       if (JSON.stringify(read()) !== JSON.stringify(body)) result.textContent = '';
     };
-    form.oninput = () => { result.textContent = ''; status.textContent = ''; };
+    form.oninput = () => {
+      result.textContent = '';
+      status.textContent = tr('Unsaved changes · click Save gateway settings', 'تغييرات غير محفوظة · احفظ إعدادات البوابة');
+    };
     form.append(h('div', { class: 'gateway-grid' },
       field(tr('Provider', 'المزود'), provider), field(tr('Base URL', 'الرابط الأساسي'), url),
       field(tr('Model ID', 'معرّف النموذج'), model), field(tr('API key', 'مفتاح API'), key)),
@@ -1058,12 +1074,18 @@ function gatewayPanel(settings) {
   const save = h('button', {}, tr('Save gateway settings', 'حفظ إعدادات البوابة'));
   save.onclick = async () => {
     const roles = editors.filter(e => JSON.stringify(e.read()) !== e.original).map(e => e.read());
+    if (!roles.length && enabled.checked === settings.enabled) {
+      status.textContent = tr('No changes to save', 'لا توجد تغييرات للحفظ');
+      return;
+    }
     save.disabled = true;
     try {
       const next = await api('/ai/settings', { method: 'PUT', body: { enabled: enabled.checked, roles } });
       const replacement = gatewayPanel(next);
       replacement.querySelectorAll('.tabs button')[editors.findIndex(e => !e.form.hidden)].click();
-      replacement.querySelector('.gateway-save').textContent = tr('Settings saved', 'تم الحفظ');
+      replacement.querySelector('.gateway-save').textContent = roles.some(r => r.apiKey)
+        ? tr('New API key saved', 'تم حفظ مفتاح API الجديد')
+        : tr('Settings saved', 'تم الحفظ');
       panel.replaceWith(replacement);
     } catch (err) { status.textContent = message(err); }
     finally { save.disabled = false; }

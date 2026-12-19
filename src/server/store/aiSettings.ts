@@ -1,3 +1,4 @@
+import { log } from '../logging.ts';
 import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
@@ -44,7 +45,7 @@ export function loadAiSettings(dir: string) {
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === 'ENOENT' && (error as NodeJS.ErrnoException).path === path) return;
     unavailable = true;
-    console.error('AI settings unavailable. Restore the gateway encryption key and settings file.');
+    log.error({ event: 'ai.settings.unavailable' }, 'AI settings unavailable. Restore the gateway encryption key and settings file.');
   }
 }
 

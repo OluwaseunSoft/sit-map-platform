@@ -16,3 +16,4 @@ coverage/
 # Office lock files
 ~$*
 docs/
+/data/logs/

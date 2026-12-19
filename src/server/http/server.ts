@@ -1,3 +1,4 @@
+import { log, safeFrames, withRequest } from '../logging.ts';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { isIP } from 'node:net';
 import { fileURLToPath } from 'node:url';
@@ -248,7 +249,7 @@ export function createApp() {
   const authAttempts = new Map<string, number>();
   let authWindowEnds = 0;
   let health: { expiresAt: number; result: ReturnType<typeof dependencyStatus> } | undefined;
-  return createServer({ headersTimeout: 10_000, requestTimeout: 30_000 }, async (req, res) => {
+  return createServer({ headersTimeout: 10_000, requestTimeout: 30_000 }, (req, res) => withRequest(req, res, async () => {
     res.setHeader('Cache-Control', 'no-store');
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('X-Frame-Options', 'DENY');
@@ -891,6 +892,7 @@ export function createApp() {
         sendProblem(res, err.toProblem(), err.status === 413 ? { Connection: 'close' } : {});
         return;
       }
+      log.error({ event: 'http.error', frames: safeFrames(err) });
       if (res.destroyed || req.destroyed) return;
       sendProblem(res, {
         type: 'https://sitmap.local/problems/internal-error',
@@ -900,7 +902,7 @@ export function createApp() {
         detail: 'An unexpected server error occurred.',
       });
     }
-  });
+  }));
 }
 
 export function resetStoreForTests(): void {

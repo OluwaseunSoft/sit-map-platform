@@ -1,7 +1,12 @@
+import { configureLogging, log, safeFrames } from './logging.ts';
 import { createApp } from './http/server.ts';
 import { loadAiSettings } from './store/aiSettings.ts';
 import { validateIdentityConfiguration } from './contexts/auth.ts';
 
+configureLogging();
+process.on('uncaughtExceptionMonitor', error => {
+  log.fatal({ event: 'process.failure', frames: safeFrames(error) });
+});
 const port = Number(process.env.PORT ?? 8081);
 const host = process.env.HOST?.trim() || '127.0.0.1';
 validateIdentityConfiguration();
@@ -14,6 +19,5 @@ loadAiSettings(process.env.SITMAP_AI_SETTINGS_DIR || 'data/ai');
 const app = createApp();
 
 app.listen(port, host, () => {
-  // eslint-disable-next-line no-console
-  console.log(`SitMap Core API listening on port ${port}; production traffic must use the configured HTTPS proxy.`);
+  log.info({ event: 'server.listening', host, port }, 'SitMap Core API listening');
 });

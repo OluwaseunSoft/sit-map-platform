@@ -25,6 +25,8 @@
   "dependencies": {
     "jose": "5.10.0",
     "leaflet": "1.9.4",
-    "pg": "^8.13.1"
+    "pg": "^8.13.1",
+    "pino": "^10.4.0",
+    "rotating-file-stream": "^4.0.0"
   }
 }

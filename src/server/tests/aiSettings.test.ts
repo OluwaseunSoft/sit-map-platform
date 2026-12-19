@@ -87,6 +87,17 @@ test('Administrator configures, tests and disables a role without leaking creden
   assert.equal((await invoke()).status, 503);
   await request('/health', '');
   assert.equal(calls.length, 3);
+  const replacement = 'replacement-key-fixture';
+  const rotated = await save([{ ...role, apiKey: replacement }]);
+  assert.equal(rotated.status, 200);
+  assert.ok(!(await rotated.text()).includes(replacement));
+  loadAiSettings(dir);
+  assert.equal((await invoke()).status, 200);
+  assert.deepEqual(calls.at(-1), ['/v1/chat/completions', 'Bearer ' + replacement]);
+  const cleared = await save([{ ...role, provider: 'openai', url: '', model: '', apiKey: '' }], false);
+  assert.equal(cleared.status, 200);
+  loadAiSettings(dir);
+  assert.equal((await (await request(path, admin)).json()).roles[0].hasKey, false);
   assert.equal((await save([{ ...role, url: url + '/other', classifications: ['PUBLIC'] }])).status, 200);
   assert.equal((await invoke()).status, 403);
   assert.equal((await invoke('PUBLIC')).status, 200);

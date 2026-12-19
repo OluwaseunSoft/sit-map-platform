@@ -53,6 +53,7 @@ services:
     security_opt: [no-new-privileges:true]
     read_only: true
     volumes:
+      - server-logs:/app/data/logs
       - ai-settings:/app/data/ai
     restart: unless-stopped
     depends_on:
@@ -107,6 +108,7 @@ services:
         ipv4_address: '${SITMAP_PROXY_IP:-172.30.81.2}'
 
 volumes:
+  server-logs:
   ai-settings:
   keycloak-data:
   caddy-data:

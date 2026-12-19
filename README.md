@@ -601,3 +601,24 @@ faked (each is called out rather than approximated):
 See the programme plan (Parts D–G) for their sequencing and gates. The decisions
 themselves are drafted under [`docs/adr/`](docs/adr/README.md) and the operational
 procedure is in [`docs/ops/`](docs/ops/ACCEPTANCE.md).
+
+## Backend logs
+
+The Node server writes newline-delimited Pino JSON to stdout and
+`data/logs/server.log`. Follow it from PowerShell with
+`Get-Content data/logs/server.log -Tail 50 -Wait`. In Compose, use
+`docker compose logs -f sitmap-api`. The named volume `server-logs` holds both files
+under `/app/data/logs`.
+
+Set environment variables before starting the process. `LOG_LEVEL` defaults to
+`info` and accepts trace, debug, info, warn, error, fatal or silent. Debug adds
+request starts. `SITMAP_LOG_DIR` overrides the directory. Files rotate daily.
+`SITMAP_LOG_RETENTION` sets the number of rotated files per stream (default 14).
+Use a private, writable directory per process and restrict access to operators.
+
+Match `requestId` across request completions, AI calls and `audit.log`.
+Routes identify a resource group. Raw paths, queries, headers, request bodies,
+AI inputs and outputs, and exception messages are excluded from these events.
+The separate audit file records actor IDs, actions and outcomes independently
+of LOG_LEVEL. Denials omit raw paths. Audit IDs can repeat after restart.
+The audit endpoint still reads the current process's in-memory history.

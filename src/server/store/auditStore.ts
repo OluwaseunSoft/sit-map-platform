@@ -1,3 +1,4 @@
+import { recordAudit } from '../logging.ts';
 import type { AuditEntry, ProblemCode } from '../domain.ts';
 
 /**
@@ -43,6 +44,7 @@ export class AuditStore {
       ...(input.code ? { code: input.code } : {}),
     };
     this.entries.push(entry);
+    recordAudit(entry);
     return entry;
   }
 
